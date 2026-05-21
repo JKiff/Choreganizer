@@ -542,7 +542,7 @@ list.addEventListener("click", (event) => {
   const action = actionTarget?.dataset.action;
 
   if (action === "toggle-notes") {
-    toggleTaskNotes(category, taskId);
+    toggleTaskNotes(category, taskId, actionTarget);
     return;
   }
 
@@ -1853,7 +1853,13 @@ function createNoteLineTicks(lineCount) {
   return ticks;
 }
 
-function toggleTaskNotes(category, taskId) {
+function toggleTaskNotes(category, taskId, anchorElement = null) {
+  const shouldPreserveAnchor =
+    isMobileCategoryRail() && anchorElement?.classList?.contains("notes-indicator");
+  const previousAnchorTop = shouldPreserveAnchor
+    ? anchorElement.getBoundingClientRect().top
+    : null;
+
   updateTask(category, taskId, (task) => {
     task.notesOpen = !task.notesOpen;
     if (task.notesOpen && task.notesFieldOpen === undefined) {
@@ -1864,6 +1870,16 @@ function toggleTaskNotes(category, taskId) {
     }
   });
   saveAndRender();
+
+  if (!shouldPreserveAnchor) return;
+
+  const nextAnchor = list.querySelector(
+    `.task-item[data-id="${CSS.escape(taskId)}"] > .notes-indicator`
+  );
+  if (!nextAnchor) return;
+
+  const nextAnchorTop = nextAnchor.getBoundingClientRect().top;
+  list.scrollTop += nextAnchorTop - previousAnchorTop;
 }
 
 function collapseTaskTierForReorder(category, parentId) {
