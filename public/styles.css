@@ -3303,7 +3303,7 @@ body.task-drag-active * {
     max-height: 100dvh;
     display: grid;
     grid-template-columns: auto 1px minmax(0, 1fr);
-    grid-template-rows: calc(var(--mobile-rail-height) - 16px) minmax(0, 1fr);
+    grid-template-rows: var(--mobile-rail-height) minmax(0, 1fr);
     gap: 10px;
     padding: 8px 10px;
     border-right: 0;
