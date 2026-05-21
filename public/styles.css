@@ -612,16 +612,25 @@ body.sidebar-collapsed .category-name {
   letter-spacing: 0;
 }
 
-.time-format-switch {
+.time-format-switch,
+.text-wrap-switch {
   position: relative;
-  width: 70px;
   height: 28px;
   flex: 0 0 auto;
   display: inline-grid;
   align-items: center;
 }
 
-.time-format-switch input {
+.time-format-switch {
+  width: 70px;
+}
+
+.text-wrap-switch {
+  width: 116px;
+}
+
+.time-format-switch input,
+.text-wrap-switch input {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -632,7 +641,8 @@ body.sidebar-collapsed .category-name {
   cursor: pointer;
 }
 
-.time-format-track {
+.time-format-track,
+.text-wrap-track {
   position: relative;
   height: 100%;
   display: grid;
@@ -647,7 +657,8 @@ body.sidebar-collapsed .category-name {
   font-weight: 900;
 }
 
-.time-format-track span {
+.time-format-track span,
+.text-wrap-track span {
   position: relative;
   z-index: 1;
   display: grid;
@@ -656,7 +667,8 @@ body.sidebar-collapsed .category-name {
   transition: color 140ms ease;
 }
 
-.time-format-track i {
+.time-format-track i,
+.text-wrap-track i {
   position: absolute;
   z-index: 0;
   top: 3px;
@@ -669,18 +681,37 @@ body.sidebar-collapsed .category-name {
 }
 
 .time-format-switch input:not(:checked) + .time-format-track span:first-child,
-.time-format-switch input:checked + .time-format-track span:nth-child(2) {
+.time-format-switch input:checked + .time-format-track span:nth-child(2),
+.text-wrap-switch input:not(:checked) + .text-wrap-track span:first-child,
+.text-wrap-switch input:checked + .text-wrap-track span:nth-child(2) {
   color: var(--bg);
 }
 
-.time-format-switch input:checked + .time-format-track {
+.time-format-switch input:checked + .time-format-track,
+.text-wrap-switch input:checked + .text-wrap-track {
   border-color: var(--accent);
   background: rgba(66, 200, 189, 0.22);
 }
 
-.time-format-switch input:checked + .time-format-track i {
+.time-format-switch input:checked + .time-format-track i,
+.text-wrap-switch input:checked + .text-wrap-track i {
   transform: translateX(calc(100% + 2px));
   background: var(--accent);
+}
+
+body.task-title-truncate .task-item:not(:has(.notes-indicator.open)) .task-title:not(:has(.inline-editor)) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.task-title-truncate .task-item:has(.notes-indicator.open) .task-title,
+body.task-title-truncate .task-title:has(.inline-editor) {
+  display: inline-flex;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .switch-input {
@@ -3597,21 +3628,6 @@ body.task-drag-active * {
 
   .task-title {
     padding-right: 2px;
-  }
-
-  .task-item:not(:has(.notes-indicator.open)) .task-title:not(:has(.inline-editor)) {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .task-item:has(.notes-indicator.open) .task-title,
-  .task-title:has(.inline-editor) {
-    display: inline-flex;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
   }
 
 }

@@ -42,6 +42,7 @@ const timedCompletionToggle = document.querySelector("#timed-completion-toggle")
 const timedCompletionSecondsInput = document.querySelector("#timed-completion-seconds");
 const autoCollapseReorderToggle = document.querySelector("#auto-collapse-reorder-toggle");
 const timeFormatToggle = document.querySelector("#time-format-toggle");
+const textWrapToggle = document.querySelector("#text-wrap-toggle");
 const settingsToggle = document.querySelector("#settings-toggle");
 const sidebarCollapse = document.querySelector("#sidebar-collapse");
 const mobileSidebarCollapse = document.querySelector("#mobile-sidebar-collapse");
@@ -318,6 +319,11 @@ autoCollapseReorderToggle?.addEventListener("change", () => {
 
 timeFormatToggle?.addEventListener("change", () => {
   appState.use24HourTime = timeFormatToggle.checked;
+  saveAndRender();
+});
+
+textWrapToggle?.addEventListener("change", () => {
+  appState.wrapTaskTitles = textWrapToggle.checked;
   saveAndRender();
 });
 
@@ -770,6 +776,7 @@ function renderShell() {
   const isCollapsed = isMobile ? !mobileCategoryExpanded : Boolean(appState.sidebarCollapsed);
   document.body.classList.toggle("sidebar-collapsed", isCollapsed);
   document.body.classList.toggle("mobile-category-expanded", isMobile && mobileCategoryExpanded);
+  document.body.classList.toggle("task-title-truncate", !appState.wrapTaskTitles);
   sidebarCollapse.hidden = false;
   sidebarCollapse.setAttribute("aria-expanded", String(!isCollapsed));
   sidebarCollapse.setAttribute(
@@ -1177,6 +1184,9 @@ function renderTasks() {
   }
   if (timeFormatToggle) {
     timeFormatToggle.checked = Boolean(appState.use24HourTime);
+  }
+  if (textWrapToggle) {
+    textWrapToggle.checked = Boolean(appState.wrapTaskTitles);
   }
   if (showTaskReorderToggle) {
     showTaskReorderToggle.checked = shouldShowTaskReorderHandles();
@@ -3884,6 +3894,7 @@ function coerceStoredState(state) {
     timedCompletionSeconds: normalizeTimedCompletionSeconds(state.timedCompletionSeconds),
     autoCollapseOnReorder: state.autoCollapseOnReorder !== false,
     use24HourTime: Boolean(state.use24HourTime),
+    wrapTaskTitles: Boolean(state.wrapTaskTitles),
     activeCategoryId,
     categories
   };
@@ -3908,6 +3919,7 @@ function prepareStoredState(state) {
   state.timedCompletionSeconds = normalizeTimedCompletionSeconds(state.timedCompletionSeconds);
   state.autoCollapseOnReorder = state.autoCollapseOnReorder !== false;
   state.use24HourTime = Boolean(state.use24HourTime);
+  state.wrapTaskTitles = Boolean(state.wrapTaskTitles);
   state.categories.forEach((category) => {
     category.icon = categoryIconOptions.includes(category.icon) ? category.icon : "letter";
     category.tasks = normalizeTasks(category.tasks);
@@ -3957,6 +3969,7 @@ function createDefaultState() {
     timedCompletionSeconds: defaultTimedCompletionSeconds,
     autoCollapseOnReorder: true,
     use24HourTime: false,
+    wrapTaskTitles: false,
     activeCategoryId: firstCategoryId,
     categories: [
       {
@@ -4000,6 +4013,7 @@ function createLegacyState() {
     timedCompletionSeconds: defaultTimedCompletionSeconds,
     autoCollapseOnReorder: true,
     use24HourTime: false,
+    wrapTaskTitles: false,
     activeCategoryId: firstCategoryId,
     categories: [
       {
@@ -4036,6 +4050,7 @@ function isValidState(state) {
         state.timedCompletionSeconds <= maxTimedCompletionSeconds)) &&
     (state.autoCollapseOnReorder === undefined || typeof state.autoCollapseOnReorder === "boolean") &&
     (state.use24HourTime === undefined || typeof state.use24HourTime === "boolean") &&
+    (state.wrapTaskTitles === undefined || typeof state.wrapTaskTitles === "boolean") &&
     Array.isArray(state.categories) &&
     state.categories.length > 0 &&
     state.categories.every((category) => {

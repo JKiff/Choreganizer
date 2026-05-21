@@ -24,6 +24,7 @@ service cloud.firestore {
     //   - timedCompletionSeconds: number, required
     //   - autoCollapseOnReorder: bool, required
     //   - use24HourTime: bool, required
+    //   - wrapTaskTitles: bool, required
     //   - activeCategoryId: string, required
     //   - categories: list, required, limited to 100 category entries
     //
@@ -66,6 +67,7 @@ service cloud.firestore {
           'timedCompletionSeconds',
           'autoCollapseOnReorder',
           'use24HourTime',
+          'wrapTaskTitles',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -80,6 +82,7 @@ service cloud.firestore {
           'timedCompletionSeconds',
           'autoCollapseOnReorder',
           'use24HourTime',
+          'wrapTaskTitles',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -95,6 +98,7 @@ service cloud.firestore {
         request.resource.data.state.timedCompletionSeconds <= 30 &&
         request.resource.data.state.autoCollapseOnReorder is bool &&
         request.resource.data.state.use24HourTime is bool &&
+        request.resource.data.state.wrapTaskTitles is bool &&
         request.resource.data.state.activeCategoryId is string &&
         request.resource.data.state.activeCategoryId.size() > 0 &&
         request.resource.data.state.activeCategoryId.size() <= 80 &&
