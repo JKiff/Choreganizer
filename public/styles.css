@@ -227,8 +227,8 @@ body.sidebar-collapsed .app-shell {
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  border: 0;
+  border-radius: 0;
   padding: 0 12px;
   color: var(--muted);
   background: transparent;
@@ -237,18 +237,17 @@ body.sidebar-collapsed .app-shell {
 
 .category-tab:hover {
   color: var(--ink);
-  background: var(--subtle-hover);
+  background: transparent;
 }
 
 .category-tab.active {
   color: var(--ink);
   background: transparent;
-  border-color: transparent;
 }
 
 .category-tab.frozen {
   grid-template-columns: auto 1fr;
-  border-color: var(--soft-line);
+  border: 0;
 }
 
 .category-tab.frozen .category-name {
@@ -3181,7 +3180,6 @@ body.task-drag-active * {
 
   .category-tab:hover,
   .category-tab.active {
-    border-color: transparent;
     background: transparent;
   }
 
@@ -3431,7 +3429,7 @@ body.task-drag-active * {
     grid-template-columns: auto minmax(0, 1fr);
     place-items: center start;
     gap: 10px;
-    border-radius: 8px;
+    border-radius: 0;
     padding: 0 12px;
   }
 
