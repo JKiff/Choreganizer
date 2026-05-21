@@ -1993,27 +1993,23 @@ body.task-drag-active * {
 }
 
 .task-item.task-reorder-visible:not(.task-checkbox-visible) > .task-notes-panel {
-  grid-template-columns: var(--task-handle-lane) minmax(0, 1fr);
-  column-gap: 2px;
+  grid-template-columns: var(--task-check-lane) minmax(0, 1fr);
 }
 
 .task-item.task-reorder-visible:not(.task-checkbox-visible):has(.task-category-marker) > .task-notes-panel {
-  grid-template-columns: auto var(--task-handle-lane) minmax(0, 1fr);
-  column-gap: 2px;
+  grid-template-columns: auto var(--task-check-lane) minmax(0, 1fr);
 }
 
 .task-note-summary {
   --note-line-height: 17px;
-  --note-left-offset: calc(var(--task-check-lane) + var(--task-widget-pad));
-  grid-column: 1 / -1;
+  grid-column: 2;
   grid-row: 3;
   align-self: start;
-  width: min(calc(100% - var(--note-left-offset)), var(--note-editor-width, 100%));
+  width: min(100%, var(--note-editor-width, 100%));
   min-width: 0;
   max-width: 100%;
   display: grid;
   align-items: start;
-  margin-left: var(--note-left-offset);
   padding-right: 0;
   color: rgba(154, 169, 164, 0.72);
   font-size: 0.88rem;
@@ -2023,7 +2019,7 @@ body.task-drag-active * {
 }
 
 .task-item:has(.task-category-marker) .task-note-summary {
-  --note-left-offset: calc(8px + (var(--task-widget-pad) * 2) + var(--task-check-lane));
+  grid-column: 3;
 }
 
 .task-note-summary-label {
