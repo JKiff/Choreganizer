@@ -40,6 +40,7 @@ const showTaskCheckboxToggle = document.querySelector("#show-task-checkbox-toggl
 const timedCompletionToggle = document.querySelector("#timed-completion-toggle");
 const timedCompletionSecondsInput = document.querySelector("#timed-completion-seconds");
 const autoCollapseReorderToggle = document.querySelector("#auto-collapse-reorder-toggle");
+const timeFormatToggle = document.querySelector("#time-format-toggle");
 const settingsToggle = document.querySelector("#settings-toggle");
 const sidebarCollapse = document.querySelector("#sidebar-collapse");
 const sidebarTitle = document.querySelector(".sidebar-header h1");
@@ -304,6 +305,11 @@ timedCompletionSecondsInput?.addEventListener("wheel", (event) => {
 
 autoCollapseReorderToggle?.addEventListener("change", () => {
   appState.autoCollapseOnReorder = autoCollapseReorderToggle.checked;
+  saveAndRender();
+});
+
+timeFormatToggle?.addEventListener("change", () => {
+  appState.use24HourTime = timeFormatToggle.checked;
   saveAndRender();
 });
 
@@ -1124,6 +1130,9 @@ function renderTasks() {
   }
   if (autoCollapseReorderToggle) {
     autoCollapseReorderToggle.checked = appState.autoCollapseOnReorder !== false;
+  }
+  if (timeFormatToggle) {
+    timeFormatToggle.checked = Boolean(appState.use24HourTime);
   }
   if (showTaskReorderToggle) {
     showTaskReorderToggle.checked = shouldShowTaskReorderHandles();
@@ -2863,20 +2872,26 @@ function startDueTimeEdit(taskItem) {
   if (!task || !control) return;
 
   const originalTime = task.dueTime || "";
-  const [initialHour = "09", initialMinute = "00"] = (task.dueTime || "09:00").split(":");
+  const initialTime = parseTimeValue(task.dueTime || "09:00");
+  const use24HourTime = Boolean(appState.use24HourTime);
+  let period = initialTime.hour >= 12 ? "PM" : "AM";
+  const initialHour = use24HourTime ? initialTime.hour : initialTime.hour % 12 || 12;
   const editor = document.createElement("span");
   editor.className = "due-time-editor due-picker-editor editing";
 
-  const hourInput = createTimeSegmentInput("hour", initialHour, 23);
-  const minuteInput = createTimeSegmentInput("minute", snapMinute(initialMinute), 59);
+  const hourInput = createTimeSegmentInput("hour", initialHour, use24HourTime ? 23 : 12, use24HourTime ? 0 : 1);
+  const minuteInput = createTimeSegmentInput("minute", snapMinute(initialTime.minute), 59);
   const separator = document.createElement("span");
   separator.textContent = ":";
+  const periodSwitch = use24HourTime ? null : createTimePeriodSwitch(period);
   const actions = createPickerActions(
     () => finish(true),
     () => finish(false)
   );
 
-  editor.append(hourInput, separator, minuteInput, actions);
+  editor.append(hourInput, separator, minuteInput);
+  if (periodSwitch) editor.append(periodSwitch);
+  editor.append(actions);
 
   const editorHost = control.closest(".task-due-meta, .detail-tools");
   if (editorHost) {
@@ -2888,8 +2903,15 @@ function startDueTimeEdit(taskItem) {
   hourInput.select();
 
   const saveTime = () => {
-    const hour = wrapValue(Number(hourInput.value) || 0, 23);
+    const hourValue = Number(hourInput.value);
+    let hour = use24HourTime
+      ? wrapValue(Number.isFinite(hourValue) ? hourValue : 0, 23)
+      : wrapValue(Number.isFinite(hourValue) && hourValue > 0 ? hourValue : 12, 12, 1);
     const minute = Math.round((Number(minuteInput.value) || 0) / 5) * 5;
+    if (!use24HourTime) {
+      hour = hour % 12;
+      if (period === "PM") hour += 12;
+    }
     task.dueTime = `${toTwoDigits(hour)}:${toTwoDigits(wrapMinute(minute))}`;
     saveState();
   };
@@ -2914,11 +2936,12 @@ function startDueTimeEdit(taskItem) {
       event.preventDefault();
       const increment = input.dataset.part === "hour" ? 1 : 5;
       const max = Number(input.max);
+      const min = Number(input.min) || 0;
       const currentValue = Number(input.value) || 0;
       const direction = event.deltaY < 0 ? 1 : -1;
       input.value = toTwoDigits(
         input.dataset.part === "hour"
-          ? wrapValue(currentValue + direction * increment, max)
+          ? wrapValue(currentValue + direction * increment, max, min)
           : wrapMinute(currentValue + direction * increment)
       );
       saveTime();
@@ -2935,6 +2958,28 @@ function startDueTimeEdit(taskItem) {
         finish(false);
       }
     });
+  });
+
+  periodSwitch?.addEventListener("click", () => {
+    period = period === "AM" ? "PM" : "AM";
+    periodSwitch.dataset.period = period;
+    periodSwitch.textContent = period;
+    saveTime();
+  });
+
+  periodSwitch?.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    period = period === "AM" ? "PM" : "AM";
+    periodSwitch.dataset.period = period;
+    periodSwitch.textContent = period;
+    saveTime();
+  }, { passive: false });
+
+  periodSwitch?.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      periodSwitch.click();
+    }
   });
 
   editor.addEventListener("blur", () => {
@@ -3048,17 +3093,28 @@ function startDueDateEdit(taskItem) {
   }, true);
 }
 
-function createTimeSegmentInput(part, value, max) {
+function createTimeSegmentInput(part, value, max, min = 0) {
   const input = document.createElement("input");
   input.className = "due-time-segment";
   input.type = "text";
   input.inputMode = "numeric";
   input.maxLength = 2;
   input.value = toTwoDigits(Number(value));
+  input.min = String(min);
   input.max = String(max);
   input.dataset.part = part;
   input.setAttribute("aria-label", `Due time ${part}`);
   return input;
+}
+
+function createTimePeriodSwitch(period) {
+  const button = document.createElement("button");
+  button.className = "time-period-switch";
+  button.type = "button";
+  button.dataset.period = period;
+  button.textContent = period;
+  button.setAttribute("aria-label", "Due time AM or PM");
+  return button;
 }
 
 function createDateSegmentInput(part, value, max, length = 2) {
@@ -3133,6 +3189,14 @@ function wrapMinute(value) {
 
 function toTwoDigits(value) {
   return String(value).padStart(2, "0");
+}
+
+function parseTimeValue(value) {
+  const [rawHour = "0", rawMinute = "0"] = String(value || "").split(":");
+  return {
+    hour: wrapValue(Number(rawHour) || 0, 23),
+    minute: wrapMinute(Number(rawMinute) || 0)
+  };
 }
 
 function startInlineEdit(target, currentValue, onSave, options = {}) {
@@ -3759,6 +3823,7 @@ function coerceStoredState(state) {
     timedCompletionEnabled: Boolean(state.timedCompletionEnabled),
     timedCompletionSeconds: normalizeTimedCompletionSeconds(state.timedCompletionSeconds),
     autoCollapseOnReorder: state.autoCollapseOnReorder !== false,
+    use24HourTime: Boolean(state.use24HourTime),
     activeCategoryId,
     categories
   };
@@ -3782,6 +3847,7 @@ function prepareStoredState(state) {
   state.timedCompletionEnabled = Boolean(state.timedCompletionEnabled);
   state.timedCompletionSeconds = normalizeTimedCompletionSeconds(state.timedCompletionSeconds);
   state.autoCollapseOnReorder = state.autoCollapseOnReorder !== false;
+  state.use24HourTime = Boolean(state.use24HourTime);
   state.categories.forEach((category) => {
     category.icon = categoryIconOptions.includes(category.icon) ? category.icon : "letter";
     category.tasks = normalizeTasks(category.tasks);
@@ -3830,6 +3896,7 @@ function createDefaultState() {
     timedCompletionEnabled: false,
     timedCompletionSeconds: defaultTimedCompletionSeconds,
     autoCollapseOnReorder: true,
+    use24HourTime: false,
     activeCategoryId: firstCategoryId,
     categories: [
       {
@@ -3872,6 +3939,7 @@ function createLegacyState() {
     timedCompletionEnabled: false,
     timedCompletionSeconds: defaultTimedCompletionSeconds,
     autoCollapseOnReorder: true,
+    use24HourTime: false,
     activeCategoryId: firstCategoryId,
     categories: [
       {
@@ -3907,6 +3975,7 @@ function isValidState(state) {
         state.timedCompletionSeconds >= minTimedCompletionSeconds &&
         state.timedCompletionSeconds <= maxTimedCompletionSeconds)) &&
     (state.autoCollapseOnReorder === undefined || typeof state.autoCollapseOnReorder === "boolean") &&
+    (state.use24HourTime === undefined || typeof state.use24HourTime === "boolean") &&
     Array.isArray(state.categories) &&
     state.categories.length > 0 &&
     state.categories.every((category) => {
@@ -3932,13 +4001,13 @@ function formatDueDate(value) {
 }
 
 function formatDueTime(value) {
-  const [hours, minutes] = value.split(":").map(Number);
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
-  return date.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit"
-  });
+  const { hour, minute } = parseTimeValue(value);
+  if (appState.use24HourTime) {
+    return `${toTwoDigits(hour)}:${toTwoDigits(minute)}`;
+  }
+
+  const period = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${toTwoDigits(minute)} ${period}`;
 }
 
 function getTodayDateValue() {

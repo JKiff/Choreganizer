@@ -23,6 +23,7 @@ service cloud.firestore {
     //   - timedCompletionEnabled: bool, required
     //   - timedCompletionSeconds: number, required
     //   - autoCollapseOnReorder: bool, required
+    //   - use24HourTime: bool, required
     //   - activeCategoryId: string, required
     //   - categories: list, required, limited to 100 category entries
     //
@@ -64,6 +65,7 @@ service cloud.firestore {
           'timedCompletionEnabled',
           'timedCompletionSeconds',
           'autoCollapseOnReorder',
+          'use24HourTime',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -77,6 +79,7 @@ service cloud.firestore {
           'timedCompletionEnabled',
           'timedCompletionSeconds',
           'autoCollapseOnReorder',
+          'use24HourTime',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -91,6 +94,7 @@ service cloud.firestore {
         request.resource.data.state.timedCompletionSeconds >= 0 &&
         request.resource.data.state.timedCompletionSeconds <= 30 &&
         request.resource.data.state.autoCollapseOnReorder is bool &&
+        request.resource.data.state.use24HourTime is bool &&
         request.resource.data.state.activeCategoryId is string &&
         request.resource.data.state.activeCategoryId.size() > 0 &&
         request.resource.data.state.activeCategoryId.size() <= 80 &&
