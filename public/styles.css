@@ -95,6 +95,22 @@ button {
   cursor: pointer;
 }
 
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="tel"],
+input[type="url"],
+textarea,
+.inline-editor,
+.task-title,
+.task-note-summary-text,
+.task-note-empty-line,
+.task-notes {
+  cursor: text;
+}
+
 svg {
   fill: none;
   stroke: currentColor;
@@ -1947,13 +1963,13 @@ body.task-drag-active * {
   }
 
   .task-item button,
-  .task-item input,
+  .task-item input:not([type="text"]):not([type="search"]):not([type="email"]):not([type="password"]):not([type="number"]):not([type="tel"]):not([type="url"]),
   .task-item label {
     cursor: pointer;
   }
 
   .task-item textarea {
-    cursor: auto;
+    cursor: text;
   }
 }
 
