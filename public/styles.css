@@ -3599,4 +3599,19 @@ body.task-drag-active * {
     padding-right: 2px;
   }
 
+  .task-item:not(:has(.notes-indicator.open)) .task-title:not(:has(.inline-editor)) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .task-item:has(.notes-indicator.open) .task-title,
+  .task-title:has(.inline-editor) {
+    display: inline-flex;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
 }
