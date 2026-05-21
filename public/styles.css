@@ -1803,7 +1803,9 @@ body.task-drag-active * {
 }
 
 .task-check-wrap.completion-pending .task-check-visual::after {
-  opacity: 0;
+  opacity: 0.46;
+  border-color: rgba(238, 245, 242, 0.78);
+  mix-blend-mode: screen;
 }
 
 .task-item:not(.task-reorder-visible) .task-handle,

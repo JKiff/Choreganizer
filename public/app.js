@@ -56,7 +56,7 @@ const taskNestHoverDelay = 520;
 const taskDragScrollZone = 72;
 const taskDragScrollMaxSpeed = 18;
 const defaultTimedCompletionSeconds = 3;
-const minTimedCompletionSeconds = 1;
+const minTimedCompletionSeconds = 0;
 const maxTimedCompletionSeconds = 30;
 const fallbackIconSprite = `
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -1702,10 +1702,18 @@ function handleTaskCompletionToggle(category, taskId, checked) {
     }
 
     if (isTimedCompletionStackingActive() && !task.completed) {
+      const delaySeconds = getTimedCompletionSeconds();
+      if (delaySeconds === 0) {
+        task.completed = true;
+        task.completedAt = Date.now();
+        clearTaskCompletionPending(task);
+        return;
+      }
+
       task.completed = false;
       delete task.completedAt;
       task.completionPendingAt = Date.now();
-      task.completionDelaySeconds = getTimedCompletionSeconds();
+      task.completionDelaySeconds = delaySeconds;
       return;
     }
 

@@ -88,7 +88,7 @@ service cloud.firestore {
         request.resource.data.state.showTaskCheckboxes is bool &&
         request.resource.data.state.timedCompletionEnabled is bool &&
         request.resource.data.state.timedCompletionSeconds is number &&
-        request.resource.data.state.timedCompletionSeconds >= 1 &&
+        request.resource.data.state.timedCompletionSeconds >= 0 &&
         request.resource.data.state.timedCompletionSeconds <= 30 &&
         request.resource.data.state.autoCollapseOnReorder is bool &&
         request.resource.data.state.activeCategoryId is string &&
