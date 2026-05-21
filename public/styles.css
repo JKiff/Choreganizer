@@ -1988,14 +1988,16 @@ body.task-drag-active * {
 
 .task-note-summary {
   --note-line-height: 17px;
-  grid-column: 2;
+  --note-left-offset: calc(var(--task-check-lane) + var(--task-widget-pad));
+  grid-column: 1 / -1;
   grid-row: 3;
   align-self: start;
-  width: min(100%, var(--note-editor-width, 100%));
+  width: min(calc(100% - var(--note-left-offset)), var(--note-editor-width, 100%));
   min-width: 0;
   max-width: 100%;
   display: grid;
   align-items: start;
+  margin-left: var(--note-left-offset);
   padding-right: 0;
   color: rgba(154, 169, 164, 0.72);
   font-size: 0.88rem;
@@ -2005,7 +2007,7 @@ body.task-drag-active * {
 }
 
 .task-item:has(.task-category-marker) .task-note-summary {
-  grid-column: 3;
+  --note-left-offset: calc(8px + (var(--task-widget-pad) * 2) + var(--task-check-lane));
 }
 
 .task-note-summary-label {
