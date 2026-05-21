@@ -43,6 +43,7 @@ const autoCollapseReorderToggle = document.querySelector("#auto-collapse-reorder
 const timeFormatToggle = document.querySelector("#time-format-toggle");
 const settingsToggle = document.querySelector("#settings-toggle");
 const sidebarCollapse = document.querySelector("#sidebar-collapse");
+const mobileSidebarCollapse = document.querySelector("#mobile-sidebar-collapse");
 const sidebarTitle = document.querySelector(".sidebar-header h1");
 const settingsMenu = document.querySelector("#settings-menu");
 const settingsClose = document.querySelector("#settings-close");
@@ -142,6 +143,7 @@ let suppressNextTaskClick = false;
 let suppressTaskClickTimer = null;
 let notesBlurRenderTimer = null;
 let lastPointerDownTarget = null;
+let mobileCategoryExpanded = false;
 
 injectIconSprite();
 repairBlankStoredState();
@@ -150,6 +152,7 @@ resizeSidebarTitle();
 initAuth();
 
 window.addEventListener("resize", () => {
+  renderShell();
   resizeSidebarTitle();
   updateCategoryTitleControlLayout();
 });
@@ -235,6 +238,9 @@ categoryList.addEventListener("click", (event) => {
   if (!categoryButton) return;
 
   appState.activeCategoryId = categoryButton.dataset.id;
+  if (isMobileCategoryRail() && mobileCategoryExpanded) {
+    mobileCategoryExpanded = false;
+  }
   saveAndRender();
 });
 
@@ -381,10 +387,21 @@ settingsToggle.addEventListener("click", () => {
 });
 
 sidebarCollapse.addEventListener("click", () => {
-  if (isMobileCategoryRail()) return;
+  if (isMobileCategoryRail()) {
+    mobileCategoryExpanded = !mobileCategoryExpanded;
+    renderShell();
+    closeSettingsMenu();
+    return;
+  }
 
   appState.sidebarCollapsed = !appState.sidebarCollapsed;
   saveState();
+  renderShell();
+  closeSettingsMenu();
+});
+
+mobileSidebarCollapse?.addEventListener("click", () => {
+  mobileCategoryExpanded = !mobileCategoryExpanded;
   renderShell();
   closeSettingsMenu();
 });
@@ -748,14 +765,22 @@ function render() {
 
 function renderShell() {
   const isMobile = isMobileCategoryRail();
-  const isCollapsed = isMobile || Boolean(appState.sidebarCollapsed);
+  const isCollapsed = isMobile ? !mobileCategoryExpanded : Boolean(appState.sidebarCollapsed);
   document.body.classList.toggle("sidebar-collapsed", isCollapsed);
-  sidebarCollapse.hidden = isMobile;
+  document.body.classList.toggle("mobile-category-expanded", isMobile && mobileCategoryExpanded);
+  sidebarCollapse.hidden = false;
   sidebarCollapse.setAttribute("aria-expanded", String(!isCollapsed));
   sidebarCollapse.setAttribute(
     "aria-label",
     isCollapsed ? "Expand sidebar" : "Collapse sidebar"
   );
+  if (mobileSidebarCollapse) {
+    mobileSidebarCollapse.setAttribute("aria-expanded", String(!isCollapsed));
+    mobileSidebarCollapse.setAttribute(
+      "aria-label",
+      isCollapsed ? "Expand categories" : "Collapse categories"
+    );
+  }
   requestAnimationFrame(resizeSidebarTitle);
 }
 
