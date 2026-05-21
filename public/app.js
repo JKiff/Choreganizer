@@ -3306,7 +3306,8 @@ function getNotesTextWidth(notes, mode = "longest", styles = null) {
   const textWidth = Math.max(
     ...selectedLines.map((line) => notesMeasureContext.measureText(line || " ").width)
   );
-  return Math.min(Math.ceil(textWidth) + 18, 720);
+  const tailLength = Number.parseFloat(targetStyles.getPropertyValue("--notes-tail-length")) || 60;
+  return Math.min(Math.ceil(textWidth) + tailLength + 18, 720);
 }
 
 function updateNotesTail(notes, styles = window.getComputedStyle(notes)) {
