@@ -139,6 +139,8 @@ let taskMoveFadeId = null;
 let completionTimers = new Map();
 let suppressNextTaskClick = false;
 let suppressTaskClickTimer = null;
+let notesBlurRenderTimer = null;
+let lastPointerDownTarget = null;
 
 injectIconSprite();
 repairBlankStoredState();
@@ -153,6 +155,14 @@ window.addEventListener("resize", () => {
 if ("ResizeObserver" in window) {
   new ResizeObserver(resizeSidebarTitle).observe(sidebarTitle);
 }
+
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    lastPointerDownTarget = event.target;
+  },
+  true
+);
 
 list.addEventListener("touchstart", handlePullStart, { passive: true });
 list.addEventListener("touchmove", handlePullMove, { passive: false });
@@ -625,7 +635,7 @@ list.addEventListener(
     });
     saveState();
     flushCloudSave();
-    window.setTimeout(renderTasks, 0);
+    scheduleNotesBlurRender(event.relatedTarget || lastPointerDownTarget);
   },
   true
 );
@@ -1077,6 +1087,8 @@ function renderCategories() {
 }
 
 function renderTasks() {
+  window.clearTimeout(notesBlurRenderTimer);
+  notesBlurRenderTimer = null;
   clearCompletionTimers();
   scheduleAllPendingCompletions();
   const category = getActiveCategory();
@@ -2660,6 +2672,27 @@ function clearTaskClickSuppression() {
   suppressNextTaskClick = false;
   window.clearTimeout(suppressTaskClickTimer);
   suppressTaskClickTimer = null;
+}
+
+function scheduleNotesBlurRender(nextTarget) {
+  window.clearTimeout(notesBlurRenderTimer);
+  const isInteractiveTarget = Boolean(
+    nextTarget?.closest?.(`
+      button,
+      input,
+      textarea,
+      select,
+      label,
+      a,
+      [data-action],
+      .task-title,
+      .inline-editor
+    `)
+  );
+  notesBlurRenderTimer = window.setTimeout(() => {
+    renderTasks();
+    notesBlurRenderTimer = null;
+  }, isInteractiveTarget ? 180 : 0);
 }
 
 function moveTaskToTaskList(rootTasks, taskId, targetParentId, orderedIds) {
