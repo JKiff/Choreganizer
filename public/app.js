@@ -290,6 +290,18 @@ timedCompletionSecondsInput?.addEventListener("change", () => {
   saveAndRender();
 });
 
+timedCompletionSecondsInput?.addEventListener("wheel", (event) => {
+  if (timedCompletionSecondsInput.disabled) return;
+
+  event.preventDefault();
+  const direction = event.deltaY < 0 ? 1 : -1;
+  appState.timedCompletionSeconds = normalizeTimedCompletionSeconds(
+    getTimedCompletionSeconds() + direction
+  );
+  timedCompletionSecondsInput.value = String(appState.timedCompletionSeconds);
+  saveAndRender();
+}, { passive: false });
+
 autoCollapseReorderToggle?.addEventListener("change", () => {
   appState.autoCollapseOnReorder = autoCollapseReorderToggle.checked;
   saveAndRender();
