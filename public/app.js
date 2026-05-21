@@ -715,6 +715,7 @@ function render() {
   renderTheme();
   renderCategories();
   renderTasks();
+  renderRecoveryNotice();
 }
 
 function renderShell() {
@@ -3591,6 +3592,75 @@ function repairBlankStoredState() {
   localStorage.setItem(storageBackupKey, JSON.stringify(savedState));
   localStorage.setItem(storageKey, JSON.stringify(appState));
 }
+
+function renderRecoveryNotice() {
+  document.querySelector("#state-recovery-notice")?.remove();
+  if (countStoredTasks(appState) > 0) return;
+
+  const candidate = getBestRecoveryCandidate();
+  if (!candidate) return;
+
+  const workspaceMain = document.querySelector(".workspace-main");
+  if (!workspaceMain) return;
+
+  const notice = document.createElement("div");
+  notice.id = "state-recovery-notice";
+  notice.className = "state-recovery-notice";
+  notice.innerHTML = `
+    <span>Found ${candidate.taskCount} saved ${candidate.taskCount === 1 ? "task" : "tasks"} in ${candidate.label}.</span>
+    <button type="button">Restore</button>
+  `;
+  notice.querySelector("button").addEventListener("click", () => {
+    appState = prepareStoredState(candidate.state);
+    saveAndRender();
+  });
+  workspaceMain.prepend(notice);
+}
+
+function getBestRecoveryCandidate() {
+  return getRecoveryCandidates()
+    .filter((candidate) => candidate.taskCount > 0)
+    .sort((first, second) => second.taskCount - first.taskCount)[0] || null;
+}
+
+function getRecoveryCandidates() {
+  const candidates = [];
+  const savedState = readStoredState(storageKey);
+  const backupState = readStoredState(storageBackupKey);
+  const legacyState = createLegacyState();
+
+  if (savedState && savedState !== appState) {
+    candidates.push(createRecoveryCandidate("current storage", savedState));
+  }
+  if (backupState) {
+    candidates.push(createRecoveryCandidate("backup storage", backupState));
+  }
+  if (legacyState) {
+    candidates.push(createRecoveryCandidate("legacy storage", legacyState));
+  }
+
+  return candidates.filter(Boolean);
+}
+
+function createRecoveryCandidate(label, state) {
+  if (!isValidState(state)) return null;
+  return {
+    label,
+    state,
+    taskCount: countStoredTasks(state)
+  };
+}
+
+window.ChoreganizerRecovery = {
+  summary: () => getRecoveryCandidates().map(({ label, taskCount }) => ({ label, taskCount })),
+  restoreBest: () => {
+    const candidate = getBestRecoveryCandidate();
+    if (!candidate) return false;
+    appState = prepareStoredState(candidate.state);
+    saveAndRender();
+    return true;
+  }
+};
 
 function readStoredState(key) {
   try {

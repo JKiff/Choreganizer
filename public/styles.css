@@ -965,6 +965,34 @@ body.sidebar-collapsed .category-name {
   color: var(--muted);
 }
 
+.state-recovery-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  border: 1px solid rgba(243, 179, 91, 0.34);
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: var(--ink);
+  background: rgba(243, 179, 91, 0.08);
+  font-size: 0.86rem;
+}
+
+.state-recovery-notice button {
+  border: 1px solid rgba(243, 179, 91, 0.42);
+  border-radius: 7px;
+  padding: 5px 9px;
+  color: var(--ink);
+  background: rgba(243, 179, 91, 0.16);
+  font: inherit;
+  cursor: pointer;
+}
+
+.state-recovery-notice button:hover {
+  background: rgba(243, 179, 91, 0.24);
+}
+
 .category-title-cluster.title-controls-stacked .active-category-title {
   flex-basis: 100%;
   overflow: visible;
