@@ -3530,6 +3530,32 @@ body.task-drag-active * {
     display: none;
   }
 
+  .title-menu .task-control-strip {
+    width: 100%;
+    min-height: 0;
+    display: grid;
+    gap: 6px;
+    border-left: 0;
+    border-bottom: 1px solid var(--soft-line);
+    padding: 0 0 6px;
+  }
+
+  .title-menu .task-control-strip[hidden] {
+    display: none;
+  }
+
+  .title-menu .task-control-chip,
+  .title-menu .task-control-subchip {
+    width: 100%;
+    min-height: 36px;
+    justify-content: space-between;
+    padding: 0 8px;
+  }
+
+  .title-menu .task-control-chip-group {
+    gap: 6px;
+  }
+
   .category-form,
   .task-form {
     grid-template-columns: var(--task-handle-lane) var(--task-check-lane) minmax(0, 1fr);

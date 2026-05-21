@@ -34,6 +34,7 @@ const titleMenuWrap = document.querySelector("#category-title-menu-wrap");
 const titleMenuToggle = document.querySelector("#category-title-menu-toggle");
 const titleMenu = document.querySelector("#category-title-menu");
 const titleDeleteCategory = document.querySelector("#title-delete-category");
+const taskControlHome = taskControlStrip?.parentElement || null;
 const showTaskDeleteToggle = document.querySelector("#show-task-delete-toggle");
 const showTaskReorderToggle = document.querySelector("#show-task-reorder-toggle");
 const showTaskCheckboxToggle = document.querySelector("#show-task-checkbox-toggle");
@@ -153,6 +154,7 @@ initAuth();
 
 window.addEventListener("resize", () => {
   renderShell();
+  syncTaskControlPlacement();
   resizeSidebarTitle();
   updateCategoryTitleControlLayout();
 });
@@ -781,7 +783,23 @@ function renderShell() {
       isCollapsed ? "Expand categories" : "Collapse categories"
     );
   }
+  syncTaskControlPlacement();
   requestAnimationFrame(resizeSidebarTitle);
+}
+
+function syncTaskControlPlacement() {
+  if (!taskControlStrip || !taskControlHome || !titleMenu) return;
+
+  if (isMobileCategoryRail()) {
+    if (taskControlStrip.parentElement !== titleMenu) {
+      titleMenu.prepend(taskControlStrip);
+    }
+    return;
+  }
+
+  if (taskControlStrip.parentElement !== taskControlHome) {
+    taskControlHome.append(taskControlStrip);
+  }
 }
 
 function isMobileCategoryRail() {
@@ -1149,6 +1167,7 @@ function renderTasks() {
   if (taskControlStrip) {
     taskControlStrip.hidden = isDueCategoryActive();
   }
+  syncTaskControlPlacement();
   requestAnimationFrame(updateCategoryTitleControlLayout);
   if (showTaskDeleteToggle) {
     showTaskDeleteToggle.checked = Boolean(appState.showTaskDeleteButtons);
