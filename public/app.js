@@ -50,6 +50,14 @@ const signOutButton = document.querySelector("#signOutBtn");
 const dueCategoryId = "__due__";
 const presetCategoryColors = ["#42c8bd", "#f3b35b", "#8fb7ff", "#d98cff", "#ff7a62", "#86c99a"];
 const categoryIconOptions = ["letter", "bag", "cart", "plane", "briefcase", "message"];
+const pullRefreshThreshold = 72;
+const pullRefreshMax = 96;
+const taskNestHoverDelay = 520;
+const taskDragScrollZone = 72;
+const taskDragScrollMaxSpeed = 18;
+const defaultTimedCompletionSeconds = 3;
+const minTimedCompletionSeconds = 1;
+const maxTimedCompletionSeconds = 30;
 const fallbackIconSprite = `
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="gear" viewBox="0 0 24 24">
@@ -131,14 +139,6 @@ let taskMoveFadeId = null;
 let completionTimers = new Map();
 let suppressNextTaskClick = false;
 let suppressTaskClickTimer = null;
-const pullRefreshThreshold = 72;
-const pullRefreshMax = 96;
-const taskNestHoverDelay = 520;
-const taskDragScrollZone = 72;
-const taskDragScrollMaxSpeed = 18;
-const defaultTimedCompletionSeconds = 3;
-const minTimedCompletionSeconds = 1;
-const maxTimedCompletionSeconds = 30;
 
 injectIconSprite();
 repairBlankStoredState();

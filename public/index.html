@@ -10,6 +10,16 @@
     <link rel="stylesheet" href="styles.css?v=0.9">
   </head>
   <body>
+    <script>
+      window.addEventListener("error", (event) => {
+        const message = event.message || "Choreganizer failed to start.";
+        document.documentElement.dataset.appError = message;
+        const notice = document.createElement("div");
+        notice.className = "startup-error";
+        notice.textContent = `Startup error: ${message}`;
+        document.body.prepend(notice);
+      });
+    </script>
     <div id="choreganizer-icon-sprite" hidden>
       <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
         <symbol id="gear" viewBox="0 0 24 24">

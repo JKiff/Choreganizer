@@ -70,6 +70,22 @@ body {
     var(--bg);
 }
 
+.startup-error {
+  position: fixed;
+  z-index: 9999;
+  top: 10px;
+  left: 50%;
+  max-width: min(720px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 122, 98, 0.48);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: rgba(94, 24, 19, 0.94);
+  box-shadow: var(--shadow);
+  font-size: 0.86rem;
+}
+
 button,
 input {
   font: inherit;
@@ -77,6 +93,19 @@ input {
 
 button {
   cursor: pointer;
+}
+
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+svg circle:not([fill="none"]) {
+  fill: currentColor;
+  stroke: none;
 }
 
 .app-shell {
