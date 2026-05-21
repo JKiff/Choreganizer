@@ -946,7 +946,7 @@ body.sidebar-collapsed .category-name {
   background: rgba(238, 245, 242, 0.015);
 }
 
-.task-control-subchip:has(input:disabled) {
+.task-control-subchip:has(.title-menu-switch input:disabled) {
   opacity: 0.38;
   pointer-events: none;
 }
