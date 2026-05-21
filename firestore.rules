@@ -1,0 +1,111 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection path: users/{userId}/app/state
+    // Document ID: state
+    // Fields:
+    //   - uid: string, required, immutable owner UID
+    //   - updatedAt: string, required, ISO-ish client timestamp
+    //   - state: map, required, saved Choreganizer local app state
+    //
+    // The saved state contains:
+    //   - theme: string, required, currently always "dark"
+    //   - sidebarCollapsed: bool, required
+    //   - showTaskDeleteButtons: bool, required
+    //   - taskControlMode: string, required, "checkbox" or "hamburger"
+    //   - showTaskReorderHandles: bool, required
+    //   - showTaskCheckboxes: bool, required
+    //   - timedCompletionEnabled: bool, required
+    //   - timedCompletionSeconds: number, required
+    //   - autoCollapseOnReorder: bool, required
+    //   - activeCategoryId: string, required
+    //   - categories: list, required, limited to 100 category entries
+    //
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidSavedState(userId) {
+      return hasOnlyAllowedFields(['uid', 'updatedAt', 'state']) &&
+        hasRequiredFields(['uid', 'updatedAt', 'state']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.updatedAt is string &&
+        request.resource.data.updatedAt.size() >= 20 &&
+        request.resource.data.updatedAt.size() <= 40 &&
+        request.resource.data.state is map &&
+        request.resource.data.state.keys().hasOnly([
+          'theme',
+          'sidebarCollapsed',
+          'showTaskDeleteButtons',
+          'taskControlMode',
+          'showTaskReorderHandles',
+          'showTaskCheckboxes',
+          'timedCompletionEnabled',
+          'timedCompletionSeconds',
+          'autoCollapseOnReorder',
+          'activeCategoryId',
+          'categories'
+        ]) &&
+        request.resource.data.state.keys().hasAll([
+          'theme',
+          'sidebarCollapsed',
+          'showTaskDeleteButtons',
+          'taskControlMode',
+          'showTaskReorderHandles',
+          'showTaskCheckboxes',
+          'timedCompletionEnabled',
+          'timedCompletionSeconds',
+          'autoCollapseOnReorder',
+          'activeCategoryId',
+          'categories'
+        ]) &&
+        request.resource.data.state.theme == 'dark' &&
+        request.resource.data.state.sidebarCollapsed is bool &&
+        request.resource.data.state.showTaskDeleteButtons is bool &&
+        request.resource.data.state.taskControlMode in ['checkbox', 'hamburger'] &&
+        request.resource.data.state.showTaskReorderHandles is bool &&
+        request.resource.data.state.showTaskCheckboxes is bool &&
+        request.resource.data.state.timedCompletionEnabled is bool &&
+        request.resource.data.state.timedCompletionSeconds is number &&
+        request.resource.data.state.timedCompletionSeconds >= 1 &&
+        request.resource.data.state.timedCompletionSeconds <= 30 &&
+        request.resource.data.state.autoCollapseOnReorder is bool &&
+        request.resource.data.state.activeCategoryId is string &&
+        request.resource.data.state.activeCategoryId.size() > 0 &&
+        request.resource.data.state.activeCategoryId.size() <= 80 &&
+        request.resource.data.state.categories is list &&
+        request.resource.data.state.categories.size() <= 100;
+    }
+
+    match /users/{userId}/app/state {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidSavedState(userId);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
