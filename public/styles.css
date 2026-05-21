@@ -2342,6 +2342,7 @@ body.task-drag-active * {
 
 .task-notes {
   --note-textarea-offset: 0px;
+  --note-stable-inset: 2px;
   appearance: none;
   -webkit-appearance: none;
   width: min(100%, var(--note-editor-width, 100%));
@@ -2349,6 +2350,7 @@ body.task-drag-active * {
   display: block;
   resize: none;
   overflow: hidden;
+  overflow-y: hidden;
   border: 0;
   border-radius: 0;
   margin: 0;

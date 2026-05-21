@@ -3250,9 +3250,13 @@ function resizeNotesField(notes) {
   const styles = window.getComputedStyle(notes);
   const lineHeight = getNotesLineHeight(styles);
   const visibleRows = Math.max(1, notes.value.split("\n").length);
+  const stableInset = Number.parseFloat(styles.getPropertyValue("--note-stable-inset")) || 0;
   notes.style.height = "auto";
-  notes.style.height = `${visibleRows * lineHeight}px`;
+  notes.style.height = `${visibleRows * lineHeight + stableInset}px`;
   notes.scrollTop = 0;
+  requestAnimationFrame(() => {
+    notes.scrollTop = 0;
+  });
   notes.closest(".task-note-summary")?.style.setProperty(
     "--note-editor-width",
     `${getNotesTextWidth(notes.value, "longest", styles)}px`
