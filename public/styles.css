@@ -3527,17 +3527,7 @@ body.task-drag-active * {
   }
 
   .task-control-strip {
-    flex: 1 1 100%;
-    width: 100%;
-    justify-content: flex-start;
-    border-left: 0;
-    border-top: 1px solid var(--soft-line);
-    padding: 7px 0 0;
-  }
-
-  .task-control-chip {
-    min-height: 30px;
-    padding: 0 5px;
+    display: none;
   }
 
   .category-form,
