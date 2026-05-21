@@ -1985,7 +1985,7 @@ body.task-drag-active * {
   background: transparent;
   align-self: center;
   justify-self: center;
-  transition: color 140ms ease, transform 140ms ease;
+  transition: color 140ms ease;
 }
 
 .task-item:has(.task-category-marker) .task-content {
@@ -2017,6 +2017,8 @@ body.task-drag-active * {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2.45;
+  transform-origin: center;
+  transition: transform 140ms ease;
 }
 
 .notes-indicator:hover {
@@ -2025,6 +2027,9 @@ body.task-drag-active * {
 
 .notes-indicator.open {
   color: var(--ink);
+}
+
+.notes-indicator.open svg {
   transform: rotate(180deg);
 }
 
