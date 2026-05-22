@@ -18,6 +18,8 @@
     <script>
       window.addEventListener("error", (event) => {
         const message = event.message || "Choreganizer failed to start.";
+        if (message.includes("ResizeObserver loop completed with undelivered notifications")) return;
+
         document.documentElement.dataset.appError = message;
         const notice = document.createElement("div");
         notice.className = "startup-error";

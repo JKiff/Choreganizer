@@ -152,6 +152,7 @@ let suppressTaskClickTimer = null;
 let notesBlurRenderTimer = null;
 let lastPointerDownTarget = null;
 let mobileCategoryExpanded = false;
+let sidebarTitleResizeFrame = null;
 
 injectIconSprite();
 repairBlankStoredState();
@@ -162,11 +163,11 @@ initAuth();
 window.addEventListener("resize", () => {
   renderShell();
   syncTaskControlPlacement();
-  resizeSidebarTitle();
+  scheduleResizeSidebarTitle();
   updateCategoryTitleControlLayout();
 });
 if ("ResizeObserver" in window) {
-  new ResizeObserver(resizeSidebarTitle).observe(sidebarTitle);
+  new ResizeObserver(scheduleResizeSidebarTitle).observe(sidebarTitle);
 }
 
 document.addEventListener(
@@ -1056,6 +1057,7 @@ function isMobilePullRefreshEnabled() {
 }
 
 function resizeSidebarTitle() {
+  sidebarTitleResizeFrame = null;
   if (!sidebarTitle || sidebarTitle.offsetParent === null) return;
 
   const styles = window.getComputedStyle(sidebarTitle);
@@ -1081,6 +1083,11 @@ function resizeSidebarTitle() {
   }
 
   sidebarTitle.style.setProperty("--sidebar-title-size", `${Math.floor(low * 10) / 10}px`);
+}
+
+function scheduleResizeSidebarTitle() {
+  if (sidebarTitleResizeFrame !== null) return;
+  sidebarTitleResizeFrame = window.requestAnimationFrame(resizeSidebarTitle);
 }
 
 function updateCategoryTitleControlLayout() {
