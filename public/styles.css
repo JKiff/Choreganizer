@@ -1539,7 +1539,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   cursor: pointer;
 }
 
-.title-menu-switch span {
+.title-menu-switch > span {
   width: 100%;
   height: 100%;
   border: 1px solid var(--line);
@@ -1548,7 +1548,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   transition: background 140ms ease, border-color 140ms ease;
 }
 
-.title-menu-switch span::after {
+.title-menu-switch > span::after {
   content: "";
   position: absolute;
   top: 4px;
