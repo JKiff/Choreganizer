@@ -102,18 +102,18 @@ const fallbackIconSprite = `
 </svg>
 `;
 const monthNames = [
-  "January",
-  "February",
-  "March",
-  "April",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
   "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December"
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec"
 ];
 
 function iconSvg(icon, className = "") {
@@ -4183,12 +4183,7 @@ function isValidState(state) {
 
 function formatDueDate(value) {
   const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric"
-  });
+  return `${monthNames[month - 1]} ${day}, ${year}`;
 }
 
 function formatDueTime(value) {
