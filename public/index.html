@@ -168,39 +168,43 @@
                 </label>
                 <div class="task-control-stack task-control-stack-primary">
                   <label class="task-control-chip" title="Show reordering handles" aria-label="Show reordering handles">
-                    <span class="task-control-option-icon reorder" aria-hidden="true">
-                      <svg><use href="#arrow-up-down"></use></svg>
-                      <span class="mini-hamburger"><span></span><span></span><span></span></span>
-                    </span>
-                    <span class="title-menu-switch">
+                    <span class="title-menu-switch task-icon-switch">
                       <input id="show-task-reorder-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true"></span>
+                      <span aria-hidden="true">
+                        <span class="task-control-option-icon reorder">
+                          <svg><use href="#arrow-up-down"></use></svg>
+                          <span class="mini-hamburger"><span></span><span></span><span></span></span>
+                        </span>
+                      </span>
                     </span>
                   </label>
                   <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
-                    <svg class="task-control-option-icon danger" aria-hidden="true"><use href="#trash"></use></svg>
-                    <span class="title-menu-switch">
+                    <span class="title-menu-switch task-icon-switch">
                       <input id="show-task-delete-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true"></span>
+                      <span aria-hidden="true">
+                        <svg class="task-control-option-icon danger"><use href="#trash"></use></svg>
+                      </span>
                     </span>
                   </label>
                 </div>
                 <div class="task-control-stack task-control-stack-completion">
                   <label class="task-control-chip" title="Show checkboxes" aria-label="Show checkboxes">
-                    <svg class="task-control-option-icon" aria-hidden="true"><use href="#checkbox-checked"></use></svg>
-                    <span class="title-menu-switch">
+                    <span class="title-menu-switch task-icon-switch">
                       <input id="show-task-checkbox-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true"></span>
+                      <span aria-hidden="true">
+                        <svg class="task-control-option-icon"><use href="#checkbox-checked"></use></svg>
+                      </span>
                     </span>
                   </label>
                   <label class="task-control-chip task-control-subchip" title="Move completed tasks after a short timer" aria-label="Move completed tasks after a short timer">
-                    <span class="task-control-option-icon stacked" aria-hidden="true">
-                      <svg><use href="#checkbox-checked"></use></svg>
-                      <svg><use href="#arrow-down"></use></svg>
-                    </span>
-                    <span class="title-menu-switch">
+                    <span class="title-menu-switch task-icon-switch">
                       <input id="timed-completion-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true"></span>
+                      <span aria-hidden="true">
+                        <span class="task-control-option-icon stacked">
+                          <svg><use href="#checkbox-checked"></use></svg>
+                          <svg><use href="#arrow-down"></use></svg>
+                        </span>
+                      </span>
                     </span>
                   </label>
                   <label class="task-control-chip task-control-timer-chip" title="Completion timer seconds">

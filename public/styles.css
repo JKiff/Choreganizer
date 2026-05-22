@@ -1104,11 +1104,10 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   min-height: 26px;
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 7px;
+  justify-content: center;
   border: 1px solid rgba(154, 169, 164, 0.12);
   border-radius: 7px;
-  padding: 0 6px;
+  padding: 0 5px;
   color: var(--muted);
   background: rgba(238, 245, 242, 0.025);
 }
@@ -1138,12 +1137,11 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-control-chip .title-menu-switch {
-  transform: scale(0.82);
   transform-origin: center;
 }
 
 .task-control-subchip .title-menu-switch {
-  transform: scale(0.72);
+  transform: none;
 }
 
 .task-control-timer-chip {
@@ -1191,6 +1189,46 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 
 .task-control-seconds:disabled {
   color: var(--muted);
+}
+
+.task-icon-switch {
+  width: 54px;
+  height: 24px;
+}
+
+.task-icon-switch > span {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: 0 7px;
+}
+
+.task-icon-switch > span::after {
+  display: none;
+}
+
+.task-icon-switch > span > .task-control-option-icon {
+  grid-column: 2;
+  justify-self: center;
+  width: 17px;
+  height: 17px;
+  color: rgba(154, 169, 164, 0.6);
+  opacity: 0.72;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+
+.task-icon-switch input:checked + span > .task-control-option-icon {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.task-icon-switch > span > .task-control-option-icon.danger {
+  color: rgba(255, 122, 98, 0.62);
+}
+
+.task-icon-switch input:checked + span > .task-control-option-icon.danger {
+  color: var(--warn);
 }
 
 .state-recovery-notice {
