@@ -1192,8 +1192,8 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-icon-switch {
-  width: 68px;
-  height: 28px;
+  width: 74px;
+  height: 30px;
 }
 
 .task-icon-switch > span {
@@ -1204,7 +1204,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   border-color: rgba(154, 169, 164, 0.18);
   background: rgba(238, 245, 242, 0.075);
   overflow: hidden;
-  padding: 0 8px;
+  padding: 0 9px;
 }
 
 .task-icon-switch > span::before {
@@ -1228,9 +1228,9 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   position: relative;
   z-index: 1;
   grid-column: 2;
-  justify-self: center;
-  width: 20px;
-  height: 20px;
+  justify-self: end;
+  width: 18px;
+  height: 18px;
   color: rgba(154, 169, 164, 0.6);
   opacity: 0.6;
   transition: color 140ms ease, opacity 140ms ease;
@@ -1242,7 +1242,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-icon-switch input:checked + span::before {
-  transform: translateX(calc(100% + 2px));
+  transform: translateX(calc(100% + 3px));
   background: var(--accent);
 }
 
