@@ -3111,7 +3111,7 @@ function startDueDateEdit(taskItem) {
 
   const monthInput = createDateSegmentInput("month", monthNames[initialDate.month - 1], 12);
   const dayInput = createDateSegmentInput("day", initialDate.day, 31);
-  const yearInput = createDateSegmentInput("year", initialDate.year, 9999, 4);
+  const yearInput = createDateSegmentInput("year", initialDate.year, 99, 3);
   const firstSeparator = document.createElement("span");
   firstSeparator.textContent = "/";
   const secondSeparator = document.createElement("span");
@@ -3137,7 +3137,7 @@ function startDueDateEdit(taskItem) {
     const day = clampDay(year, month, Number(dayInput.value) || 1);
     monthInput.value = monthNames[month - 1];
     dayInput.value = toTwoDigits(day);
-    yearInput.value = String(year);
+    yearInput.value = formatShortYear(year);
     task.dueDate = `${year}-${toTwoDigits(month)}-${toTwoDigits(day)}`;
     saveState();
   };
@@ -3216,7 +3216,7 @@ function stepTimePeriod(periodSwitch, period) {
 
 function stepDateSegment(input, direction) {
   if (input.dataset.part === "year") {
-    input.value = String(normalizeYear(input.value) + direction);
+    input.value = formatShortYear(normalizeYear(input.value) + direction);
   } else if (input.dataset.part === "month") {
     input.value = monthNames[wrapValue(parseMonthName(input.value) + direction, 12, 1) - 1];
   } else {
@@ -3298,7 +3298,12 @@ function createDateSegmentInput(part, value, max, length = 2) {
   input.type = "text";
   input.inputMode = part === "month" ? "text" : "numeric";
   input.maxLength = length;
-  input.value = part === "month" ? value : length === 2 ? toTwoDigits(Number(value)) : String(value);
+  input.value =
+    part === "month"
+      ? value
+      : part === "year"
+        ? formatShortYear(value)
+        : toTwoDigits(Number(value));
   input.max = String(max);
   input.dataset.part = part;
   input.setAttribute("aria-label", `Due date ${part}`);
@@ -3341,7 +3346,17 @@ function parseMonthName(value) {
 }
 
 function normalizeYear(value) {
-  return Math.max(1900, Math.min(9999, Number(value) || new Date().getFullYear()));
+  const currentFullYear = new Date().getFullYear();
+  const rawValue = String(value).trim().replace(/^'/, "");
+  const numericValue = Number(rawValue);
+  if (!Number.isFinite(numericValue)) return currentFullYear;
+
+  const fullYear = numericValue < 100 ? 2000 + numericValue : numericValue;
+  return Math.max(1900, Math.min(9999, fullYear));
+}
+
+function formatShortYear(value) {
+  return `'${toTwoDigits(normalizeYear(value) % 100)}`;
 }
 
 function clampDay(year, month, day) {
@@ -4177,7 +4192,7 @@ function isValidState(state) {
 
 function formatDueDate(value) {
   const [year, month, day] = value.split("-").map(Number);
-  return `${monthNames[month - 1]} ${day}, ${year}`;
+  return `${monthNames[month - 1]} ${day}, ${formatShortYear(year)}`;
 }
 
 function formatDueTime(value) {
