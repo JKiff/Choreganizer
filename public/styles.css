@@ -1028,10 +1028,10 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 
 .task-control-strip {
   flex: 0 0 auto;
-  min-height: 34px;
+  min-height: 0;
   display: inline-flex;
-  align-items: center;
-  gap: 9px;
+  align-items: stretch;
+  gap: 6px;
   border-left: 1px solid var(--soft-line);
   padding: 1px 0 1px 12px;
 }
@@ -1041,13 +1041,14 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-control-chip {
-  min-height: 32px;
+  min-height: 26px;
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
   gap: 7px;
   border: 1px solid rgba(154, 169, 164, 0.12);
   border-radius: 7px;
-  padding: 0 7px;
+  padding: 0 6px;
   color: var(--muted);
   background: rgba(238, 245, 242, 0.025);
 }
@@ -1058,19 +1059,20 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   background: var(--subtle-hover);
 }
 
-.task-control-chip-group {
+.task-control-stack {
   display: inline-grid;
+  grid-auto-rows: minmax(26px, auto);
+  align-content: start;
   gap: 4px;
 }
 
 .task-control-subchip {
-  min-height: 27px;
-  padding: 0 5px;
   font-size: 0.82rem;
   background: rgba(238, 245, 242, 0.015);
 }
 
-.task-control-subchip:has(.title-menu-switch input:disabled) {
+.task-control-subchip:has(.title-menu-switch input:disabled),
+.task-control-timer-chip:has(.task-control-seconds:disabled) {
   opacity: 0.38;
   pointer-events: none;
 }
@@ -1082,6 +1084,19 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 
 .task-control-subchip .title-menu-switch {
   transform: scale(0.72);
+}
+
+.task-control-timer-chip {
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 5px;
+}
+
+.task-control-timer-unit {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
 .task-control-option-icon.stacked {
@@ -1102,8 +1117,8 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-control-seconds {
-  width: 34px;
-  height: 22px;
+  width: 32px;
+  height: 20px;
   border: 1px solid rgba(154, 169, 164, 0.14);
   border-radius: 6px;
   padding: 0 2px;
@@ -3585,7 +3600,7 @@ body.task-drag-active * {
     padding: 0 8px;
   }
 
-  .title-menu .task-control-chip-group {
+  .title-menu .task-control-stack {
     gap: 6px;
   }
 

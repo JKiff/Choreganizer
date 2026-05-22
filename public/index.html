@@ -156,17 +156,26 @@
             <div class="category-title-cluster">
               <button id="active-category-title" class="active-category-title" type="button">Today</button>
               <div id="task-control-strip" class="task-control-strip" aria-label="Task controls">
-                <label class="task-control-chip" title="Show reordering handles" aria-label="Show reordering handles">
-                  <span class="task-control-option-icon reorder" aria-hidden="true">
-                    <svg><use href="#arrow-up-down"></use></svg>
-                    <span class="mini-hamburger"><span></span><span></span><span></span></span>
-                  </span>
-                  <span class="title-menu-switch">
-                    <input id="show-task-reorder-toggle" type="checkbox" role="switch">
-                    <span aria-hidden="true"></span>
-                  </span>
-                </label>
-                <div class="task-control-chip-group">
+                <div class="task-control-stack task-control-stack-primary">
+                  <label class="task-control-chip" title="Show reordering handles" aria-label="Show reordering handles">
+                    <span class="task-control-option-icon reorder" aria-hidden="true">
+                      <svg><use href="#arrow-up-down"></use></svg>
+                      <span class="mini-hamburger"><span></span><span></span><span></span></span>
+                    </span>
+                    <span class="title-menu-switch">
+                      <input id="show-task-reorder-toggle" type="checkbox" role="switch">
+                      <span aria-hidden="true"></span>
+                    </span>
+                  </label>
+                  <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
+                    <svg class="task-control-option-icon danger" aria-hidden="true"><use href="#trash"></use></svg>
+                    <span class="title-menu-switch">
+                      <input id="show-task-delete-toggle" type="checkbox" role="switch">
+                      <span aria-hidden="true"></span>
+                    </span>
+                  </label>
+                </div>
+                <div class="task-control-stack task-control-stack-completion">
                   <label class="task-control-chip" title="Show checkboxes" aria-label="Show checkboxes">
                     <svg class="task-control-option-icon" aria-hidden="true"><use href="#checkbox-checked"></use></svg>
                     <span class="title-menu-switch">
@@ -175,21 +184,20 @@
                     </span>
                   </label>
                   <label class="task-control-chip task-control-subchip" title="Move completed tasks after a short timer" aria-label="Move completed tasks after a short timer">
-                    <svg class="task-control-option-icon" aria-hidden="true"><use href="#checkbox-checked"></use></svg>
+                    <span class="task-control-option-icon stacked" aria-hidden="true">
+                      <svg><use href="#checkbox-checked"></use></svg>
+                      <svg><use href="#arrow-down"></use></svg>
+                    </span>
                     <span class="title-menu-switch">
                       <input id="timed-completion-toggle" type="checkbox" role="switch">
                       <span aria-hidden="true"></span>
                     </span>
+                  </label>
+                  <label class="task-control-chip task-control-timer-chip" title="Completion timer seconds">
+                    <span class="task-control-timer-unit" aria-hidden="true">s</span>
                     <input id="timed-completion-seconds" class="task-control-seconds" type="number" min="0" max="30" step="1" value="3" aria-label="Completion timer seconds">
                   </label>
                 </div>
-                <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
-                  <svg class="task-control-option-icon danger" aria-hidden="true"><use href="#trash"></use></svg>
-                  <span class="title-menu-switch">
-                    <input id="show-task-delete-toggle" type="checkbox" role="switch">
-                    <span aria-hidden="true"></span>
-                  </span>
-                </label>
               </div>
             </div>
             <div id="category-title-menu-wrap" class="title-menu-wrap">
