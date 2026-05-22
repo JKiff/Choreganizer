@@ -27,8 +27,8 @@
   <symbol id="message" viewBox="0 0 24 24"><path d="M5 5h14v10H8l-3 4V5Z"/></symbol>
   <symbol id="choreganizer-logo" viewBox="0 0 32 42">
     <g fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M24 7C15.8 5.1 8 10.2 8 18.5S15.8 31.9 24 29.8"/>
-      <path d="M24 7C15.8 5.1 8 10.2 8 18.5S15.8 31.9 24 29.8" transform="translate(32 10.5) scale(-1 1)"/>
+      <path d="M21.8 7.3C14.8 6.4 8 11.1 8 18.5S14.8 30.6 21.8 29.3"/>
+      <path d="M21.8 7.3C14.8 6.4 8 11.1 8 18.5S14.8 30.6 21.8 29.3" transform="translate(32 10.5) scale(-1 1)"/>
     </g>
   </symbol>
 </svg>
