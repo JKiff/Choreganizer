@@ -3057,7 +3057,8 @@ body.task-drag-active * {
   --task-title-tool-size: 22px;
   --task-title-action-lane: calc((var(--task-title-tool-size) * 2) + 18px);
   display: inline-flex;
-  align-items: flex-start;
+  align-items: flex-end;
+  gap: 5px;
   flex: 0 1 auto;
   width: min(100%, calc(var(--editor-text-width, 122px) + var(--task-title-action-lane)));
   min-height: var(--task-title-editor-size);
@@ -3074,24 +3075,17 @@ body.task-drag-active * {
 }
 
 .task-title:has(.title-editor-actions) {
-  padding-right: var(--task-title-action-lane);
+  padding-right: 6px;
 }
 
 .task-title:has(.title-editor-actions)::after {
-  content: "";
-  position: absolute;
-  top: 6px;
-  right: calc((var(--task-title-tool-size) * 2) + 8px);
-  bottom: 6px;
-  width: 1px;
-  border-radius: 999px;
-  background: var(--soft-line);
-  pointer-events: none;
+  content: none;
 }
 
 .task-title .inline-editor {
   width: 100%;
   min-width: 0;
+  flex: 1 1 auto;
   height: auto;
   min-height: var(--task-title-editor-size);
   border: 0;
@@ -3106,12 +3100,15 @@ body.task-drag-active * {
 }
 
 .title-editor-actions {
-  position: absolute;
-  right: 4px;
-  top: 4px;
+  position: static;
+  flex: 0 0 auto;
+  height: var(--task-title-tool-size);
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  border-left: 1px solid var(--soft-line);
+  padding-left: 5px;
+  margin-bottom: 4px;
 }
 
 .title-editor-action {
