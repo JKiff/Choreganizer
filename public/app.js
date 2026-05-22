@@ -2949,6 +2949,7 @@ function startTaskEdit(taskId, titleElement, event) {
     emptyText: "task name...",
     caretClientX: event?.clientX,
     titleActions: true,
+    multiline: true,
     autosize: true,
     autosizeBuffer: 50
   });
@@ -3395,12 +3396,17 @@ function startInlineEdit(target, currentValue, onSave, options = {}) {
   inlineEditGeneration += 1;
   const generation = inlineEditGeneration;
   let finished = false;
-  const editor = document.createElement("input");
+  const editor = document.createElement(options.multiline ? "textarea" : "input");
   editor.className = `inline-editor${options.autosize ? " autosize" : ""}`;
-  editor.type = "text";
+  if (editor instanceof HTMLInputElement) {
+    editor.type = "text";
+  }
   editor.spellcheck = false;
   editor.value = currentValue;
   editor.maxLength = 120;
+  if (editor instanceof HTMLTextAreaElement) {
+    editor.rows = 1;
+  }
   if (options.autosize) {
     editor.dataset.autosizeBuffer = String(options.autosizeBuffer ?? 8);
     editor.dataset.emptyText = options.emptyText || "";
@@ -3549,8 +3555,15 @@ function updateInlineEditorWidth(editor) {
   const text = editor.value || editor.dataset.emptyText || "";
   const textWidth = Math.ceil(notesMeasureContext.measureText(text).width);
   const width = Math.max(textWidth + buffer, 72);
-  editor.style.width = `${width}px`;
   editor.parentElement?.style.setProperty("--editor-text-width", `${width}px`);
+
+  if (editor instanceof HTMLTextAreaElement) {
+    editor.style.width = "100%";
+    editor.style.height = "auto";
+    editor.style.height = `${Math.max(editor.scrollHeight, 30)}px`;
+  } else {
+    editor.style.width = `${width}px`;
+  }
 }
 
 function resizeNotesField(notes) {
