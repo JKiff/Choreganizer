@@ -2928,6 +2928,10 @@ body.task-drag-active * {
   font: inherit;
   font-weight: 850;
   text-align: center;
+  touch-action: none;
+  transform: translateY(var(--picker-roll-offset, 0));
+  transition: transform 90ms ease, color 140ms ease;
+  cursor: ns-resize;
 }
 
 .due-date-segment.month {
@@ -2945,6 +2949,13 @@ body.task-drag-active * {
   color: white;
 }
 
+.due-time-segment.rolling,
+.due-date-segment.rolling,
+.time-period-switch.rolling {
+  color: var(--accent);
+  transition: color 80ms ease;
+}
+
 .time-period-switch {
   min-width: 30px;
   align-self: stretch;
@@ -2956,6 +2967,9 @@ body.task-drag-active * {
   font: inherit;
   font-weight: 900;
   cursor: ns-resize;
+  touch-action: none;
+  transform: translateY(var(--picker-roll-offset, 0));
+  transition: transform 90ms ease, color 140ms ease;
 }
 
 .time-period-switch:hover,

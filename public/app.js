@@ -3037,18 +3037,15 @@ function startDueTimeEdit(taskItem) {
 
     input.addEventListener("wheel", (event) => {
       event.preventDefault();
-      const increment = input.dataset.part === "hour" ? 1 : 5;
-      const max = Number(input.max);
-      const min = Number(input.min) || 0;
-      const currentValue = Number(input.value) || 0;
       const direction = event.deltaY < 0 ? 1 : -1;
-      input.value = toTwoDigits(
-        input.dataset.part === "hour"
-          ? wrapValue(currentValue + direction * increment, max, min)
-          : wrapMinute(currentValue + direction * increment)
-      );
+      stepTimeSegment(input, direction);
       saveTime();
     }, { passive: false });
+
+    attachPickerSpinner(input, (direction) => {
+      stepTimeSegment(input, direction);
+      saveTime();
+    });
 
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -3064,19 +3061,22 @@ function startDueTimeEdit(taskItem) {
   });
 
   periodSwitch?.addEventListener("click", () => {
-    period = period === "AM" ? "PM" : "AM";
-    periodSwitch.dataset.period = period;
-    periodSwitch.textContent = period;
+    period = stepTimePeriod(periodSwitch, period);
     saveTime();
   });
 
   periodSwitch?.addEventListener("wheel", (event) => {
     event.preventDefault();
-    period = period === "AM" ? "PM" : "AM";
-    periodSwitch.dataset.period = period;
-    periodSwitch.textContent = period;
+    period = stepTimePeriod(periodSwitch, period);
     saveTime();
   }, { passive: false });
+
+  if (periodSwitch) {
+    attachPickerSpinner(periodSwitch, () => {
+      period = stepTimePeriod(periodSwitch, period);
+      saveTime();
+    }, { threshold: 24 });
+  }
 
   periodSwitch?.addEventListener("keydown", (event) => {
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -3164,15 +3164,14 @@ function startDueDateEdit(taskItem) {
     input.addEventListener("wheel", (event) => {
       event.preventDefault();
       const direction = event.deltaY < 0 ? 1 : -1;
-      if (input.dataset.part === "year") {
-        input.value = String(normalizeYear(input.value) + direction);
-      } else if (input.dataset.part === "month") {
-        input.value = monthNames[wrapValue(parseMonthName(input.value) + direction, 12, 1) - 1];
-      } else {
-        input.value = toTwoDigits(wrapValue((Number(input.value) || 1) + direction, 31, 1));
-      }
+      stepDateSegment(input, direction);
       saveDate();
     }, { passive: false });
+
+    attachPickerSpinner(input, (direction) => {
+      stepDateSegment(input, direction);
+      saveDate();
+    });
 
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -3194,6 +3193,85 @@ function startDueDateEdit(taskItem) {
       }
     }, 120);
   }, true);
+}
+
+function stepTimeSegment(input, direction) {
+  const increment = input.dataset.part === "hour" ? 1 : 5;
+  const max = Number(input.max);
+  const min = Number(input.min) || 0;
+  const currentValue = Number(input.value) || 0;
+  input.value = toTwoDigits(
+    input.dataset.part === "hour"
+      ? wrapValue(currentValue + direction * increment, max, min)
+      : wrapMinute(currentValue + direction * increment)
+  );
+}
+
+function stepTimePeriod(periodSwitch, period) {
+  const nextPeriod = period === "AM" ? "PM" : "AM";
+  periodSwitch.dataset.period = nextPeriod;
+  periodSwitch.textContent = nextPeriod;
+  return nextPeriod;
+}
+
+function stepDateSegment(input, direction) {
+  if (input.dataset.part === "year") {
+    input.value = String(normalizeYear(input.value) + direction);
+  } else if (input.dataset.part === "month") {
+    input.value = monthNames[wrapValue(parseMonthName(input.value) + direction, 12, 1) - 1];
+  } else {
+    input.value = toTwoDigits(wrapValue((Number(input.value) || 1) + direction, 31, 1));
+  }
+}
+
+function attachPickerSpinner(element, onStep, options = {}) {
+  const threshold = options.threshold || 18;
+  let drag = null;
+
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    element.classList.remove("rolling");
+    element.style.removeProperty("--picker-roll-offset");
+  };
+
+  element.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.pointerType !== "touch") return;
+
+    event.preventDefault();
+    element.focus?.();
+    drag = {
+      y: event.clientY,
+      carry: 0
+    };
+    element.classList.add("rolling");
+    element.setPointerCapture?.(event.pointerId);
+  });
+
+  element.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+
+    event.preventDefault();
+    const delta = event.clientY - drag.y;
+    drag.y = event.clientY;
+    drag.carry += delta;
+
+    const steps = Math.trunc(drag.carry / threshold);
+    if (steps !== 0) {
+      const direction = steps > 0 ? -1 : 1;
+      for (let index = 0; index < Math.abs(steps); index += 1) {
+        onStep(direction);
+      }
+      drag.carry -= steps * threshold;
+    }
+
+    const offset = Math.max(-8, Math.min(8, (drag.carry / threshold) * 8));
+    element.style.setProperty("--picker-roll-offset", `${offset}px`);
+  });
+
+  element.addEventListener("pointerup", endDrag);
+  element.addEventListener("pointercancel", endDrag);
+  element.addEventListener("lostpointercapture", endDrag);
 }
 
 function createTimeSegmentInput(part, value, max, min = 0) {
