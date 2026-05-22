@@ -1,0 +1,16 @@
+{
+  "name": "Choreganizer",
+  "short_name": "Choreganizer",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0b1112",
+  "theme_color": "#0b1112",
+  "icons": [
+    {
+      "src": "assets/choreganizer-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
