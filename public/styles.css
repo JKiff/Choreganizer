@@ -1192,8 +1192,8 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-icon-switch {
-  width: 74px;
-  height: 30px;
+  width: 86px;
+  height: 32px;
 }
 
 .task-icon-switch > span {
@@ -1204,7 +1204,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   border-color: rgba(154, 169, 164, 0.18);
   background: rgba(238, 245, 242, 0.075);
   overflow: hidden;
-  padding: 0 9px;
+  padding: 0 10px;
 }
 
 .task-icon-switch > span::before {
@@ -1212,8 +1212,8 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   position: absolute;
   z-index: 0;
   top: 3px;
-  left: 3px;
-  width: calc(50% - 4px);
+  left: 4px;
+  width: calc(50% - 5px);
   height: calc(100% - 6px);
   border-radius: 999px;
   background: rgba(238, 245, 242, 0.42);
@@ -1229,8 +1229,8 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   z-index: 1;
   grid-column: 2;
   justify-self: end;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: rgba(154, 169, 164, 0.6);
   opacity: 0.6;
   transition: color 140ms ease, opacity 140ms ease;
@@ -1242,7 +1242,7 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-icon-switch input:checked + span::before {
-  transform: translateX(calc(100% + 3px));
+  transform: translateX(calc(100% + 4px));
   background: var(--accent);
 }
 
@@ -2098,9 +2098,9 @@ body.task-drag-active * {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--task-widget-pad);
-  align-self: start;
+  align-self: center;
   padding-right: calc(var(--task-delete-size) + (var(--task-widget-pad) * 2));
 }
 
