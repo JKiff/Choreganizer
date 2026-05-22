@@ -1225,15 +1225,26 @@ body.task-title-truncate .task-title:has(.inline-editor) {
 }
 
 .task-icon-switch > span > .task-control-option-icon {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  grid-column: 2;
-  justify-self: end;
+  top: 50%;
+  right: 9px;
   width: 16px;
   height: 16px;
+  transform: translateY(-50%);
   color: rgba(154, 169, 164, 0.6);
   opacity: 0.6;
   transition: color 140ms ease, opacity 140ms ease;
+}
+
+.task-icon-switch > span > .task-control-option-icon.reorder {
+  width: 26px;
+  height: 16px;
+}
+
+.task-icon-switch > span > .task-control-option-icon.stacked {
+  width: 25px;
+  height: 16px;
 }
 
 .task-icon-switch input:checked + span {
