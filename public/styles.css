@@ -3797,8 +3797,8 @@ body.task-drag-active * {
 
   .notes-indicator {
     position: absolute;
-    top: var(--task-widget-pad);
-    right: 0;
+    top: calc(var(--task-widget-pad) + ((var(--task-title-editor-size) - var(--task-delete-size)) / 2));
+    right: var(--task-widget-pad);
     z-index: 2;
     width: var(--task-delete-size);
     height: var(--task-delete-size);
@@ -3807,7 +3807,7 @@ body.task-drag-active * {
   }
 
   .task-item.task-delete-visible .icon-button.delete {
-    right: calc(var(--task-delete-size) + var(--task-widget-pad));
+    right: calc(var(--task-delete-size) + (var(--task-widget-pad) * 2));
   }
 
   .task-title-line,
