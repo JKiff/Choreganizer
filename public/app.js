@@ -3231,8 +3231,6 @@ function attachPickerSpinner(element, onStep, options = {}) {
   const endDrag = () => {
     if (!drag) return;
     drag = null;
-    element.classList.remove("rolling");
-    element.style.removeProperty("--picker-roll-offset");
   };
 
   element.addEventListener("pointerdown", (event) => {
@@ -3244,7 +3242,6 @@ function attachPickerSpinner(element, onStep, options = {}) {
       y: event.clientY,
       carry: 0
     };
-    element.classList.add("rolling");
     element.setPointerCapture?.(event.pointerId);
   });
 
@@ -3264,9 +3261,6 @@ function attachPickerSpinner(element, onStep, options = {}) {
       }
       drag.carry -= steps * threshold;
     }
-
-    const offset = Math.max(-8, Math.min(8, (drag.carry / threshold) * 8));
-    element.style.setProperty("--picker-roll-offset", `${offset}px`);
   });
 
   element.addEventListener("pointerup", endDrag);
