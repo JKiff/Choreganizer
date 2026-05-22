@@ -1677,16 +1677,15 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   transition: height 160ms ease, opacity 160ms ease, color 160ms ease;
 }
 
-.pull-refresh svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.2;
+.pull-refresh-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(154, 169, 164, 0.3);
+  border-top-color: currentColor;
+  border-radius: 999px;
+  opacity: 0;
   transform: rotate(var(--pull-refresh-rotation, 0deg));
-  transition: transform 160ms ease;
+  transition: opacity 140ms ease, transform 160ms ease;
 }
 
 .pull-refresh.visible {
@@ -1699,13 +1698,17 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   --pull-refresh-rotation: 180deg;
 }
 
+.pull-refresh.visible .pull-refresh-spinner {
+  opacity: 1;
+}
+
 .pull-refresh.refreshing {
   height: 34px;
   opacity: 1;
   color: var(--accent);
 }
 
-.pull-refresh.refreshing svg {
+.pull-refresh.refreshing .pull-refresh-spinner {
   animation: refresh-spin 760ms linear infinite;
 }
 

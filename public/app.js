@@ -1035,10 +1035,10 @@ async function handlePullEnd() {
     return;
   }
 
-  await refreshAppState();
+  refreshFromSource();
 }
 
-async function refreshAppState() {
+function refreshFromSource() {
   if (pullRefreshing) return;
 
   pullRefreshing = true;
@@ -1046,19 +1046,9 @@ async function refreshAppState() {
   pullRefresh.classList.remove("ready");
   pullRefresh.style.setProperty("--pull-refresh-height", "34px");
 
-  try {
-    if (currentUser && firestoreDb && firestoreApi) {
-      await loadCloudState(currentUser);
-    } else {
-      appState = loadState();
-      render();
-    }
-  } finally {
-    window.setTimeout(() => {
-      pullRefreshing = false;
-      resetPullRefresh();
-    }, 220);
-  }
+  window.setTimeout(() => {
+    window.location.reload();
+  }, 180);
 }
 
 function updatePullRefreshIndicator(distance) {
