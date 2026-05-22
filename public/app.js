@@ -35,6 +35,7 @@ const titleMenuToggle = document.querySelector("#category-title-menu-toggle");
 const titleMenu = document.querySelector("#category-title-menu");
 const titleDeleteCategory = document.querySelector("#title-delete-category");
 const taskControlHome = taskControlStrip?.parentElement || null;
+const showTaskControlMenuToggle = document.querySelector("#show-task-control-menu-toggle");
 const showTaskDeleteToggle = document.querySelector("#show-task-delete-toggle");
 const showTaskReorderToggle = document.querySelector("#show-task-reorder-toggle");
 const showTaskCheckboxToggle = document.querySelector("#show-task-checkbox-toggle");
@@ -80,6 +81,8 @@ const fallbackIconSprite = `
   <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="checkbox-checked" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3L16.5 9"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="eye-closed" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.5 2.5 0 0 0 2.8 2.8"/><path d="M7.2 7.7C4.2 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.7 0 3.2-.48 4.45-1.16"/><path d="M19.6 14.6A14 14 0 0 0 21.5 12S18 6 12 6c-.78 0-1.52.1-2.2.27"/></symbol>
   <symbol id="arrow-up-down" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M8 8l4-4 4 4"/><path d="M8 16l4 4 4-4"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><rect x="5" y="5" width="11" height="11" rx="2" opacity="0.55"/></symbol>
@@ -271,6 +274,11 @@ titleMenuToggle?.addEventListener("click", (event) => {
 titleDeleteCategory?.addEventListener("click", () => {
   closeTitleMenu();
   deleteActiveCategory();
+});
+
+showTaskControlMenuToggle?.addEventListener("change", () => {
+  appState.showTaskControlMenu = showTaskControlMenuToggle.checked;
+  saveAndRender();
 });
 
 showTaskDeleteToggle?.addEventListener("change", () => {
@@ -1186,9 +1194,13 @@ function renderTasks() {
   }
   if (taskControlStrip) {
     taskControlStrip.hidden = isDueCategoryActive();
+    taskControlStrip.classList.toggle("controls-hidden", appState.showTaskControlMenu === false);
   }
   syncTaskControlPlacement();
   requestAnimationFrame(updateCategoryTitleControlLayout);
+  if (showTaskControlMenuToggle) {
+    showTaskControlMenuToggle.checked = appState.showTaskControlMenu !== false;
+  }
   if (showTaskDeleteToggle) {
     showTaskDeleteToggle.checked = Boolean(appState.showTaskDeleteButtons);
   }
@@ -3900,6 +3912,7 @@ function coerceStoredState(state) {
     theme: "dark",
     sidebarCollapsed: Boolean(state.sidebarCollapsed),
     showTaskDeleteButtons: Boolean(state.showTaskDeleteButtons),
+    showTaskControlMenu: state.showTaskControlMenu !== false,
     taskControlMode: state.taskControlMode === "hamburger" ? "hamburger" : "checkbox",
     showTaskReorderHandles: Boolean(state.showTaskReorderHandles),
     showTaskCheckboxes: state.showTaskCheckboxes !== false,
@@ -3919,6 +3932,7 @@ function prepareStoredState(state) {
   state.theme = "dark";
   state.sidebarCollapsed = Boolean(state.sidebarCollapsed);
   state.showTaskDeleteButtons = Boolean(state.showTaskDeleteButtons);
+  state.showTaskControlMenu = state.showTaskControlMenu !== false;
   state.taskControlMode = state.taskControlMode === "hamburger" ? "hamburger" : "checkbox";
   state.showTaskReorderHandles =
     state.showTaskReorderHandles === undefined
@@ -3975,6 +3989,7 @@ function createDefaultState() {
     theme: "dark",
     sidebarCollapsed: false,
     showTaskDeleteButtons: false,
+    showTaskControlMenu: true,
     taskControlMode: "checkbox",
     showTaskReorderHandles: false,
     showTaskCheckboxes: true,
@@ -4019,6 +4034,7 @@ function createLegacyState() {
     theme: "dark",
     sidebarCollapsed: false,
     showTaskDeleteButtons: false,
+    showTaskControlMenu: true,
     taskControlMode: "checkbox",
     showTaskReorderHandles: false,
     showTaskCheckboxes: true,
@@ -4053,6 +4069,7 @@ function isValidState(state) {
   return (
     state &&
     (state.showTaskDeleteButtons === undefined || typeof state.showTaskDeleteButtons === "boolean") &&
+    (state.showTaskControlMenu === undefined || typeof state.showTaskControlMenu === "boolean") &&
     (state.taskControlMode === undefined || ["hamburger", "checkbox"].includes(state.taskControlMode)) &&
     (state.showTaskReorderHandles === undefined || typeof state.showTaskReorderHandles === "boolean") &&
     (state.showTaskCheckboxes === undefined || typeof state.showTaskCheckboxes === "boolean") &&

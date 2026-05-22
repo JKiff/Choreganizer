@@ -16,6 +16,7 @@ service cloud.firestore {
     // The saved state contains:
     //   - theme: string, required, currently always "dark"
     //   - sidebarCollapsed: bool, required
+    //   - showTaskControlMenu: bool, required
     //   - showTaskDeleteButtons: bool, required
     //   - taskControlMode: string, required, "checkbox" or "hamburger"
     //   - showTaskReorderHandles: bool, required
@@ -59,6 +60,7 @@ service cloud.firestore {
         request.resource.data.state.keys().hasOnly([
           'theme',
           'sidebarCollapsed',
+          'showTaskControlMenu',
           'showTaskDeleteButtons',
           'taskControlMode',
           'showTaskReorderHandles',
@@ -74,6 +76,7 @@ service cloud.firestore {
         request.resource.data.state.keys().hasAll([
           'theme',
           'sidebarCollapsed',
+          'showTaskControlMenu',
           'showTaskDeleteButtons',
           'taskControlMode',
           'showTaskReorderHandles',
@@ -88,6 +91,7 @@ service cloud.firestore {
         ]) &&
         request.resource.data.state.theme == 'dark' &&
         request.resource.data.state.sidebarCollapsed is bool &&
+        request.resource.data.state.showTaskControlMenu is bool &&
         request.resource.data.state.showTaskDeleteButtons is bool &&
         request.resource.data.state.taskControlMode in ['checkbox', 'hamburger'] &&
         request.resource.data.state.showTaskReorderHandles is bool &&

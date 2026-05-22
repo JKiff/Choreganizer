@@ -1040,6 +1040,66 @@ body.task-title-truncate .task-title:has(.inline-editor) {
   display: none;
 }
 
+.task-control-visibility {
+  position: relative;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.task-control-visibility input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.task-control-visibility-track {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  border: 1px solid rgba(154, 169, 164, 0.13);
+  border-radius: 999px;
+  color: rgba(154, 169, 164, 0.62);
+  background: rgba(238, 245, 242, 0.025);
+}
+
+.task-control-visibility-track svg {
+  position: relative;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  justify-self: center;
+  opacity: 0.58;
+}
+
+.task-control-visibility-track i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(154, 169, 164, 0.16);
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.task-control-visibility input:checked + .task-control-visibility-track {
+  color: var(--muted);
+}
+
+.task-control-visibility input:checked + .task-control-visibility-track i {
+  transform: translateX(20px);
+  background: rgba(154, 169, 164, 0.24);
+}
+
+.task-control-strip.controls-hidden .task-control-stack {
+  display: none;
+}
+
 .task-control-chip {
   min-height: 26px;
   display: inline-flex;
