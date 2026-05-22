@@ -121,6 +121,24 @@ function iconSvg(icon, className = "") {
   return `<svg${classAttribute} aria-hidden="true"><use href="#${icon}"></use></svg>`;
 }
 
+function createId() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+
+  const randomValues = new Uint8Array(16);
+  if (cryptoApi?.getRandomValues) {
+    cryptoApi.getRandomValues(randomValues);
+  } else {
+    for (let index = 0; index < randomValues.length; index += 1) {
+      randomValues[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  randomValues[6] = (randomValues[6] & 0x0f) | 0x40;
+  randomValues[8] = (randomValues[8] & 0x3f) | 0x80;
+  const hex = [...randomValues].map((value) => value.toString(16).padStart(2, "0"));
+  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
+}
+
 function injectIconSprite() {
   if (document.querySelector("#choreganizer-icon-sprite")) return;
 
@@ -380,7 +398,7 @@ function addCategoryFromInput(options = {}) {
     ? getNextGenericCategoryName()
     : categoryInput.value.trim() || "New list";
   const category = {
-    id: crypto.randomUUID(),
+    id: createId(),
     name,
     color: isDueCategoryActive() ? "#42c8bd" : categoryColorInput?.value || "#42c8bd",
     icon: "letter",
@@ -1284,7 +1302,7 @@ function deleteActiveCategory() {
   appState.categories = appState.categories.filter((item) => item.id !== category.id);
   if (appState.categories.length === 0) {
     const fallback = {
-      id: crypto.randomUUID(),
+      id: createId(),
       name: "Today",
       color: "#42c8bd",
       icon: "letter",
@@ -3575,7 +3593,7 @@ function hasHiddenNoteLines(notes) {
 
 function createTask(title) {
   return {
-    id: crypto.randomUUID(),
+    id: createId(),
     title,
     dueDate: "",
     dueTime: "",
@@ -3895,7 +3913,7 @@ function coerceStoredState(state) {
   const categories = state.categories
     .filter((category) => category && Array.isArray(category.tasks))
     .map((category) => ({
-      id: typeof category.id === "string" && category.id ? category.id : crypto.randomUUID(),
+      id: typeof category.id === "string" && category.id ? category.id : createId(),
       name: typeof category.name === "string" && category.name ? category.name : "Untitled",
       color: typeof category.color === "string" && category.color ? category.color : "#42c8bd",
       icon: categoryIconOptions.includes(category.icon) ? category.icon : "letter",
@@ -3983,7 +4001,7 @@ function countStoredTaskList(tasks) {
 
 function createDefaultState() {
   const legacyTasks = loadLegacyTasks();
-  const firstCategoryId = crypto.randomUUID();
+  const firstCategoryId = createId();
 
   return {
     theme: "dark",
@@ -4008,14 +4026,14 @@ function createDefaultState() {
         tasks: normalizeTasks(legacyTasks)
       },
       {
-        id: crypto.randomUUID(),
+        id: createId(),
         name: "Work",
         color: "#f3b35b",
         icon: "briefcase",
         tasks: []
       },
       {
-        id: crypto.randomUUID(),
+        id: createId(),
         name: "Home",
         color: "#8fb7ff",
         icon: "letter",
@@ -4029,7 +4047,7 @@ function createLegacyState() {
   const legacyTasks = loadLegacyTasks();
   if (legacyTasks.length === 0) return null;
 
-  const firstCategoryId = crypto.randomUUID();
+  const firstCategoryId = createId();
   return {
     theme: "dark",
     sidebarCollapsed: false,

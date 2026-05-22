@@ -23,7 +23,37 @@
         document.documentElement.dataset.appError = message;
         const notice = document.createElement("div");
         notice.className = "startup-error";
-        notice.textContent = `Startup error: ${message}`;
+        const errorText = `Startup error: ${message}`;
+        const text = document.createElement("span");
+        text.textContent = errorText;
+        const copyButton = document.createElement("button");
+        copyButton.className = "startup-error-copy";
+        copyButton.type = "button";
+        copyButton.setAttribute("aria-label", "Copy startup error");
+        copyButton.title = "Copy error";
+        copyButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><rect x="5" y="5" width="11" height="11" rx="2" opacity="0.55"></rect></svg>';
+        copyButton.addEventListener("click", async () => {
+          try {
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(errorText);
+            } else {
+              const input = document.createElement("textarea");
+              input.value = errorText;
+              input.setAttribute("readonly", "");
+              input.style.position = "fixed";
+              input.style.opacity = "0";
+              document.body.append(input);
+              input.select();
+              document.execCommand("copy");
+              input.remove();
+            }
+            copyButton.classList.add("copied");
+            window.setTimeout(() => copyButton.classList.remove("copied"), 900);
+          } catch {
+            copyButton.classList.add("copy-failed");
+          }
+        });
+        notice.append(text, copyButton);
         document.body.prepend(notice);
       });
     </script>

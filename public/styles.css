@@ -77,13 +77,48 @@ body {
   left: 50%;
   max-width: min(720px, calc(100vw - 24px));
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   border: 1px solid rgba(255, 122, 98, 0.48);
   border-radius: 8px;
-  padding: 9px 12px;
+  padding: 8px 9px 8px 12px;
   color: var(--ink);
   background: rgba(94, 24, 19, 0.94);
   box-shadow: var(--shadow);
   font-size: 0.86rem;
+}
+
+.startup-error span {
+  min-width: 0;
+}
+
+.startup-error-copy {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 122, 98, 0.36);
+  border-radius: 7px;
+  padding: 0;
+  color: var(--ink);
+  background: rgba(238, 245, 242, 0.06);
+}
+
+.startup-error-copy svg {
+  width: 16px;
+  height: 16px;
+}
+
+.startup-error-copy:hover,
+.startup-error-copy.copied {
+  border-color: rgba(238, 245, 242, 0.38);
+  background: rgba(238, 245, 242, 0.14);
+}
+
+.startup-error-copy.copy-failed {
+  opacity: 0.5;
 }
 
 button,
