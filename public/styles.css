@@ -174,45 +174,15 @@ body.sidebar-collapsed .app-shell {
   --sidebar-title-max-size: 27.2;
   --sidebar-title-min-size: 10;
   min-width: 0;
-  margin: 0;
+  margin: -1px 0 0;
   overflow: hidden;
+  padding-bottom: 5px;
   color: var(--accent);
   font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   font-size: var(--sidebar-title-size, clamp(1.35rem, 3vw, 1.7rem));
   font-weight: 760;
-  line-height: 1.05;
+  line-height: 1.2;
   white-space: nowrap;
-}
-
-.brand-wordmark {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0;
-  min-width: 0;
-  color: var(--accent);
-}
-
-.brand-glyph {
-  width: 0.92em;
-  height: 1.16em;
-  flex: 0 0 auto;
-  overflow: hidden;
-  color: currentColor;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 0;
-  transform: translateY(0.15em);
-}
-
-.brand-glyph-c {
-  margin-right: -0.08em;
-}
-
-.brand-glyph-g {
-  margin: 0 -0.04em 0 -0.05em;
-  transform: translateY(0.36em);
 }
 
 .category-stack {
@@ -3457,11 +3427,12 @@ body.task-drag-active * {
     min-width: 0;
     display: block;
     overflow: hidden;
+    padding-bottom: 5px;
     color: var(--accent);
     font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
     font-size: clamp(1.2rem, 7vw, 1.55rem);
     font-weight: 760;
-    line-height: 1.05;
+    line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
