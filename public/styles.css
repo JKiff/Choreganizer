@@ -1149,17 +1149,16 @@ body.task-title-truncate .task-title .inline-editor {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(154, 169, 164, 0.12);
-  border-radius: 7px;
-  padding: 0 5px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
   color: var(--muted);
-  background: rgba(238, 245, 242, 0.025);
+  background: transparent;
 }
 
 .task-control-chip:hover {
   color: var(--ink);
-  border-color: var(--soft-line);
-  background: var(--subtle-hover);
+  background: transparent;
 }
 
 .task-control-stack {
@@ -1171,7 +1170,7 @@ body.task-title-truncate .task-title .inline-editor {
 
 .task-control-subchip {
   font-size: 0.82rem;
-  background: rgba(238, 245, 242, 0.015);
+  background: transparent;
 }
 
 .task-control-subchip:has(.title-menu-switch input:disabled),
@@ -1192,7 +1191,7 @@ body.task-title-truncate .task-title .inline-editor {
   justify-content: center;
   gap: 4px;
   min-height: 24px;
-  padding: 0 5px;
+  padding: 0;
 }
 
 .task-control-timer-icon {
