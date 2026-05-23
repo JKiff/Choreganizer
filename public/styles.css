@@ -1266,25 +1266,39 @@ body.task-title-truncate .task-title .inline-editor {
   content: none;
 }
 
-.task-icon-switch > span > .task-control-option-icon {
-  position: absolute;
+.task-icon-switch-off,
+.task-icon-switch-on {
+  position: relative;
   z-index: 1;
-  top: 50%;
-  right: 9px;
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  align-items: center;
+}
+
+.task-icon-switch-off {
+  grid-column: 1;
+}
+
+.task-icon-switch-on {
+  grid-column: 2;
+  justify-items: end;
+}
+
+.task-icon-switch-on > .task-control-option-icon {
   width: 16px;
   height: 16px;
-  transform: translateY(-50%);
   color: rgba(154, 169, 164, 0.6);
   opacity: 0.6;
   transition: color 140ms ease, opacity 140ms ease;
 }
 
-.task-icon-switch > span > .task-control-option-icon.reorder {
+.task-icon-switch-on > .task-control-option-icon.reorder {
   width: 26px;
   height: 16px;
 }
 
-.task-icon-switch > span > .task-control-option-icon.stacked {
+.task-icon-switch-on > .task-control-option-icon.stacked {
   width: 25px;
   height: 16px;
 }
@@ -1299,12 +1313,12 @@ body.task-title-truncate .task-title .inline-editor {
   background: var(--accent);
 }
 
-.task-icon-switch input:checked + span > .task-control-option-icon {
+.task-icon-switch input:checked + span .task-control-option-icon {
   color: var(--accent-contrast);
   opacity: 1;
 }
 
-.task-icon-switch > span > .task-control-option-icon.danger {
+.task-icon-switch-on > .task-control-option-icon.danger {
   color: rgba(255, 122, 98, 0.62);
 }
 
@@ -1317,7 +1331,7 @@ body.task-title-truncate .task-title .inline-editor {
   background: var(--warn);
 }
 
-.task-icon-switch input:checked + span > .task-control-option-icon.danger {
+.task-icon-switch input:checked + span .task-control-option-icon.danger {
   color: #2a0905;
 }
 
