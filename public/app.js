@@ -34,7 +34,6 @@ const titleMenuWrap = document.querySelector("#category-title-menu-wrap");
 const titleMenuToggle = document.querySelector("#category-title-menu-toggle");
 const titleMenu = document.querySelector("#category-title-menu");
 const titleDeleteCategory = document.querySelector("#title-delete-category");
-const taskControlHome = taskControlStrip?.parentElement || null;
 const showTaskControlMenuToggle = document.querySelector("#show-task-control-menu-toggle");
 const showTaskDeleteToggle = document.querySelector("#show-task-delete-toggle");
 const showTaskReorderToggle = document.querySelector("#show-task-reorder-toggle");
@@ -81,6 +80,7 @@ const fallbackIconSprite = `
   <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="checkbox-checked" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3L16.5 9"/></symbol>
+  <symbol id="checkbox-timer" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 10v2.5l1.8 1.1"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 7h6l2 2h9v9.5H3.5V7Z"/><path d="M3.5 9h17"/></symbol>
   <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
   <symbol id="eye-closed" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.5 2.5 0 0 0 2.8 2.8"/><path d="M7.2 7.7C4.2 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.7 0 3.2-.48 4.45-1.16"/><path d="M19.6 14.6A14 14 0 0 0 21.5 12S18 6 12 6c-.78 0-1.52.1-2.2.27"/></symbol>
@@ -184,7 +184,6 @@ initAuth();
 
 window.addEventListener("resize", () => {
   renderShell();
-  syncTaskControlPlacement();
   scheduleResizeSidebarTitle();
   updateCategoryTitleControlLayout();
 });
@@ -824,23 +823,7 @@ function renderShell() {
       isCollapsed ? "Expand categories" : "Collapse categories"
     );
   }
-  syncTaskControlPlacement();
   requestAnimationFrame(resizeSidebarTitle);
-}
-
-function syncTaskControlPlacement() {
-  if (!taskControlStrip || !taskControlHome || !titleMenu) return;
-
-  if (isMobileCategoryRail()) {
-    if (taskControlStrip.parentElement !== titleMenu) {
-      titleMenu.prepend(taskControlStrip);
-    }
-    return;
-  }
-
-  if (taskControlStrip.parentElement !== taskControlHome) {
-    taskControlHome.append(taskControlStrip);
-  }
 }
 
 function isMobileCategoryRail() {
@@ -1111,13 +1094,13 @@ function updateCategoryTitleControlLayout() {
   if (!categoryTitleCluster || !activeCategoryTitle) return;
 
   categoryTitleCluster.classList.remove("title-controls-stacked");
-  if (taskControlStrip?.hidden || isMobileCategoryRail()) {
+  if (isMobileCategoryRail()) {
     categoryTitleCluster.classList.toggle("title-controls-stacked", isMobileCategoryRail());
     return;
   }
 
   const titleWidth = activeCategoryTitle.scrollWidth;
-  const controlsWidth = taskControlStrip?.offsetWidth || 0;
+  const controlsWidth = showTaskControlMenuToggle?.closest(".task-control-visibility")?.offsetWidth || 0;
   const clusterStyle = window.getComputedStyle(categoryTitleCluster);
   const gap = Number.parseFloat(clusterStyle.columnGap) || 0;
   const titleAndControlsFit = titleWidth + controlsWidth + gap <= categoryTitleCluster.clientWidth;
@@ -1205,7 +1188,6 @@ function renderTasks() {
     taskControlStrip.hidden = isDueCategoryActive();
     taskControlStrip.classList.toggle("controls-hidden", appState.showTaskControlMenu === false);
   }
-  syncTaskControlPlacement();
   requestAnimationFrame(updateCategoryTitleControlLayout);
   if (showTaskControlMenuToggle) {
     showTaskControlMenuToggle.checked = appState.showTaskControlMenu !== false;

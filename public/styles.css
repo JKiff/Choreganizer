@@ -988,7 +988,7 @@ body.task-title-truncate .task-title .inline-editor {
   grid-template-columns: var(--task-handle-lane) var(--task-check-lane) minmax(0, 1fr) var(--task-enter-size);
   align-items: start;
   gap: var(--task-widget-pad);
-  margin: 0 0 18px;
+  margin: 0 0 8px;
   padding: 6px 0 14px;
 }
 
@@ -1069,16 +1069,19 @@ body.task-title-truncate .task-title .inline-editor {
 }
 
 .task-control-strip {
-  flex: 0 0 auto;
+  grid-column: 1 / 4;
   min-height: 0;
   display: inline-flex;
   align-items: stretch;
   gap: 6px;
-  border-left: 1px solid var(--soft-line);
-  padding: 1px 0 1px 12px;
+  justify-self: start;
+  margin: 0 0 8px calc(var(--task-handle-lane) + var(--task-widget-pad) + var(--task-check-lane));
+  border-left: 0;
+  padding: 0;
 }
 
-.task-control-strip[hidden] {
+.task-control-strip[hidden],
+.task-control-strip.controls-hidden {
   display: none;
 }
 
@@ -1138,10 +1141,6 @@ body.task-title-truncate .task-title .inline-editor {
   background: rgba(154, 169, 164, 0.24);
 }
 
-.task-control-strip.controls-hidden .task-control-stack {
-  display: none;
-}
-
 .task-control-chip {
   min-height: 31px;
   display: inline-flex;
@@ -1193,10 +1192,10 @@ body.task-title-truncate .task-title .inline-editor {
   padding: 0 5px;
 }
 
-.task-control-timer-unit {
+.task-control-timer-icon {
+  width: 17px;
+  height: 17px;
   color: var(--muted);
-  font-size: 0.7rem;
-  line-height: 1;
 }
 
 .task-control-option-icon.stacked {
@@ -1227,6 +1226,14 @@ body.task-title-truncate .task-title .inline-editor {
   font: inherit;
   font-size: 0.76rem;
   text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.task-control-seconds::-webkit-outer-spin-button,
+.task-control-seconds::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
 }
 
 .task-control-seconds:disabled {
@@ -1364,14 +1371,6 @@ body.task-title-truncate .task-title .inline-editor {
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.category-title-cluster.title-controls-stacked .task-control-strip {
-  flex: 1 1 100%;
-  width: 100%;
-  border-left: 0;
-  border-top: 1px solid var(--soft-line);
-  padding: 7px 0 0;
 }
 
 .title-menu-wrap {
@@ -2946,7 +2945,7 @@ body.task-drag-active * {
   font-weight: 850;
   text-align: center;
   touch-action: none;
-  cursor: ns-resize;
+  cursor: text;
 }
 
 .due-date-segment.month {
@@ -2974,7 +2973,7 @@ body.task-drag-active * {
   background: transparent;
   font: inherit;
   font-weight: 900;
-  cursor: ns-resize;
+  cursor: pointer;
   touch-action: none;
 }
 
@@ -3771,41 +3770,25 @@ body.task-drag-active * {
   }
 
   .category-title-cluster {
+    flex-wrap: nowrap;
     gap: 7px;
   }
 
   .active-category-title {
-    flex-basis: 100%;
+    flex: 1 1 auto;
   }
 
   .task-control-strip {
+    display: inline-flex;
+    margin-left: 0;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 6px;
+  }
+
+  .task-control-strip[hidden],
+  .task-control-strip.controls-hidden {
     display: none;
-  }
-
-  .title-menu .task-control-strip {
-    width: 100%;
-    min-height: 0;
-    display: grid;
-    gap: 6px;
-    border-left: 0;
-    border-bottom: 1px solid var(--soft-line);
-    padding: 0 0 6px;
-  }
-
-  .title-menu .task-control-strip[hidden] {
-    display: none;
-  }
-
-  .title-menu .task-control-chip,
-  .title-menu .task-control-subchip {
-    width: 100%;
-    min-height: 36px;
-    justify-content: space-between;
-    padding: 0 8px;
-  }
-
-  .title-menu .task-control-stack {
-    gap: 6px;
   }
 
   .category-form,

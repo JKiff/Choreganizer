@@ -75,6 +75,7 @@
         <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/></symbol>
         <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
         <symbol id="checkbox-checked" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3L16.5 9"/></symbol>
+        <symbol id="checkbox-timer" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 10v2.5l1.8 1.1"/></symbol>
         <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 7h6l2 2h9v9.5H3.5V7Z"/><path d="M3.5 9h17"/></symbol>
         <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
         <symbol id="eye-closed" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.5 2.5 0 0 0 2.8 2.8"/><path d="M7.2 7.7C4.2 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.7 0 3.2-.48 4.45-1.16"/><path d="M19.6 14.6A14 14 0 0 0 21.5 12S18 6 12 6c-.78 0-1.52.1-2.2.27"/></symbol>
@@ -188,71 +189,14 @@
             </div>
             <div class="category-title-cluster">
               <button id="active-category-title" class="active-category-title" type="button">Today</button>
-              <div id="task-control-strip" class="task-control-strip" aria-label="Task controls">
-                <label class="task-control-visibility" title="Show task control toggles" aria-label="Show task control toggles">
-                  <input id="show-task-control-menu-toggle" type="checkbox" role="switch">
-                  <span class="task-control-visibility-track" aria-hidden="true">
-                    <svg><use href="#eye-closed"></use></svg>
-                    <svg><use href="#eye"></use></svg>
-                    <i></i>
-                  </span>
-                </label>
-                <div class="task-control-stack task-control-stack-primary">
-                  <label class="task-control-chip" title="Show reordering handles" aria-label="Show reordering handles">
-                    <span class="title-menu-switch task-icon-switch">
-                      <input id="show-task-reorder-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true">
-                        <span class="task-icon-switch-off"></span>
-                        <span class="task-icon-switch-on">
-                          <span class="task-control-option-icon reorder">
-                            <svg><use href="#arrow-up-down"></use></svg>
-                            <span class="mini-hamburger"><span></span><span></span><span></span></span>
-                          </span>
-                        </span>
-                      </span>
-                    </span>
-                  </label>
-                  <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
-                    <span class="title-menu-switch task-icon-switch">
-                      <input id="show-task-delete-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true">
-                        <span class="task-icon-switch-off"></span>
-                        <span class="task-icon-switch-on">
-                          <svg class="task-control-option-icon danger"><use href="#trash"></use></svg>
-                        </span>
-                      </span>
-                    </span>
-                  </label>
-                </div>
-                <div class="task-control-stack task-control-stack-completion">
-                  <label class="task-control-chip" title="Show checkboxes" aria-label="Show checkboxes">
-                    <span class="title-menu-switch task-icon-switch">
-                      <input id="show-task-checkbox-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true">
-                        <span class="task-icon-switch-off"></span>
-                        <span class="task-icon-switch-on">
-                          <svg class="task-control-option-icon"><use href="#checkbox-checked"></use></svg>
-                        </span>
-                      </span>
-                    </span>
-                  </label>
-                  <label class="task-control-chip task-control-subchip" title="Move completed tasks after a short timer" aria-label="Move completed tasks after a short timer">
-                    <span class="title-menu-switch task-icon-switch">
-                      <input id="timed-completion-toggle" type="checkbox" role="switch">
-                      <span aria-hidden="true">
-                        <span class="task-icon-switch-off"></span>
-                        <span class="task-icon-switch-on">
-                          <svg class="task-control-option-icon"><use href="#folder"></use></svg>
-                        </span>
-                      </span>
-                    </span>
-                  </label>
-                  <label class="task-control-chip task-control-timer-chip" title="Completion timer seconds">
-                    <span class="task-control-timer-unit" aria-hidden="true">s</span>
-                    <input id="timed-completion-seconds" class="task-control-seconds" type="number" min="0" max="30" step="1" value="3" aria-label="Completion timer seconds">
-                  </label>
-                </div>
-              </div>
+              <label class="task-control-visibility" title="Show task control toggles" aria-label="Show task control toggles">
+                <input id="show-task-control-menu-toggle" type="checkbox" role="switch">
+                <span class="task-control-visibility-track" aria-hidden="true">
+                  <svg><use href="#eye-closed"></use></svg>
+                  <svg><use href="#eye"></use></svg>
+                  <i></i>
+                </span>
+              </label>
             </div>
             <div id="category-title-menu-wrap" class="title-menu-wrap">
               <button id="category-title-menu-toggle" class="title-menu-toggle" type="button" aria-label="Category options" aria-expanded="false">
@@ -269,19 +213,77 @@
             </div>
           </div>
 
-        <div class="task-form task-form-bottom" data-task-form>
-          <label class="sr-only" for="task-input-bottom">New task</label>
-          <div class="task-input-wrap">
-            <input id="task-input-bottom" type="text" placeholder="add task..." autocomplete="off" spellcheck="false" maxlength="120">
-            <button class="enter-submit" type="button" aria-label="Add task">
-              <svg class="enter-glyph" aria-hidden="true"><use href="#enter"></use></svg>
-            </button>
+          <div id="task-control-strip" class="task-control-strip" aria-label="Task controls">
+            <div class="task-control-stack task-control-stack-primary">
+              <label class="task-control-chip" title="Show reordering handles" aria-label="Show reordering handles">
+                <span class="title-menu-switch task-icon-switch">
+                  <input id="show-task-reorder-toggle" type="checkbox" role="switch">
+                  <span aria-hidden="true">
+                    <span class="task-icon-switch-off"></span>
+                    <span class="task-icon-switch-on">
+                      <span class="task-control-option-icon reorder">
+                        <svg><use href="#arrow-up-down"></use></svg>
+                        <span class="mini-hamburger"><span></span><span></span><span></span></span>
+                      </span>
+                    </span>
+                  </span>
+                </span>
+              </label>
+              <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
+                <span class="title-menu-switch task-icon-switch">
+                  <input id="show-task-delete-toggle" type="checkbox" role="switch">
+                  <span aria-hidden="true">
+                    <span class="task-icon-switch-off"></span>
+                    <span class="task-icon-switch-on">
+                      <svg class="task-control-option-icon danger"><use href="#trash"></use></svg>
+                    </span>
+                  </span>
+                </span>
+              </label>
+            </div>
+            <div class="task-control-stack task-control-stack-completion">
+              <label class="task-control-chip" title="Show checkboxes" aria-label="Show checkboxes">
+                <span class="title-menu-switch task-icon-switch">
+                  <input id="show-task-checkbox-toggle" type="checkbox" role="switch">
+                  <span aria-hidden="true">
+                    <span class="task-icon-switch-off"></span>
+                    <span class="task-icon-switch-on">
+                      <svg class="task-control-option-icon"><use href="#checkbox-checked"></use></svg>
+                    </span>
+                  </span>
+                </span>
+              </label>
+              <label class="task-control-chip task-control-subchip" title="Move completed tasks after a short timer" aria-label="Move completed tasks after a short timer">
+                <span class="title-menu-switch task-icon-switch">
+                  <input id="timed-completion-toggle" type="checkbox" role="switch">
+                  <span aria-hidden="true">
+                    <span class="task-icon-switch-off"></span>
+                    <span class="task-icon-switch-on">
+                      <svg class="task-control-option-icon"><use href="#folder"></use></svg>
+                    </span>
+                  </span>
+                </span>
+              </label>
+              <label class="task-control-chip task-control-timer-chip" title="Completion timer seconds">
+                <svg class="task-control-timer-icon" aria-hidden="true"><use href="#checkbox-timer"></use></svg>
+                <input id="timed-completion-seconds" class="task-control-seconds" type="number" min="0" max="30" step="1" value="3" aria-label="Completion timer seconds">
+              </label>
+            </div>
           </div>
-        </div>
 
-        <div id="pull-refresh" class="pull-refresh" aria-hidden="true">
-          <span class="pull-refresh-spinner"></span>
-        </div>
+          <div class="task-form task-form-bottom" data-task-form>
+            <label class="sr-only" for="task-input-bottom">New task</label>
+            <div class="task-input-wrap">
+              <input id="task-input-bottom" type="text" placeholder="add task..." autocomplete="off" spellcheck="false" maxlength="120">
+              <button class="enter-submit" type="button" aria-label="Add task">
+                <svg class="enter-glyph" aria-hidden="true"><use href="#enter"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="pull-refresh" class="pull-refresh" aria-hidden="true">
+            <span class="pull-refresh-spinner"></span>
+          </div>
 
         <div id="task-list-wrap" class="task-list-wrap">
           <div id="task-tier-progress" class="task-tier-progress" aria-hidden="true">
