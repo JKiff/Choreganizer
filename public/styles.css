@@ -1071,7 +1071,7 @@ body.task-title-truncate .task-title .inline-editor {
 
 .task-control-strip {
   grid-column: 1;
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   min-height: 0;
   display: inline-flex;
@@ -1244,7 +1244,7 @@ body.task-title-truncate .task-title .inline-editor {
 }
 
 .task-icon-switch {
-  width: 126px;
+  width: 206px;
   height: 32px;
 }
 
