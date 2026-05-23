@@ -17,7 +17,7 @@ window.CHOREGANIZER_ICON_SPRITE = `
   <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="checkbox-checked" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3L16.5 9"/></symbol>
   <symbol id="checkbox-timer" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 10v2.5l1.8 1.1"/></symbol>
-  <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 7h6l2 2h9v9.5H3.5V7Z"/><path d="M3.5 9h17"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 10h6l2 2h9v7H3.5v-9Z"/><path d="M3.5 12h17"/><rect x="5" y="3.5" width="7" height="7" rx="1.6"/><path d="M6.8 7l1.6 1.5 2.5-3"/><path d="M15 4.5v4.8"/><path d="M13.2 7.6L15 9.4l1.8-1.8"/></symbol>
   <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
   <symbol id="eye-closed" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.5 2.5 0 0 0 2.8 2.8"/><path d="M7.2 7.7C4.2 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.7 0 3.2-.48 4.45-1.16"/><path d="M19.6 14.6A14 14 0 0 0 21.5 12S18 6 12 6c-.78 0-1.52.1-2.2.27"/></symbol>
   <symbol id="arrow-up-down" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M8 8l4-4 4 4"/><path d="M8 16l4 4 4-4"/></symbol>
