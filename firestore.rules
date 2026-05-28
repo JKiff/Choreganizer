@@ -10,7 +10,9 @@ service cloud.firestore {
     // Document ID: state
     // Fields:
     //   - uid: string, required, immutable owner UID
-    //   - updatedAt: string, required, ISO-ish client timestamp
+    //   - updatedAt: timestamp, required, server timestamp for last write
+    //   - revision: number, required, monotonically increasing client sync revision
+    //   - updatedBy: string, required, stable client device ID
     //   - state: map, required, saved Choreganizer local app state
     //
     // The saved state contains:
@@ -39,6 +41,16 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isNewStateDocument(userId) {
+      return !exists(/databases/$(database)/documents/users/$(userId)/app/state);
+    }
+
+    function hasForwardRevision(userId) {
+      return isNewStateDocument(userId) ||
+        !resource.data.keys().hasAll(['revision']) ||
+        request.resource.data.revision > resource.data.revision;
+    }
+
     function hasOnlyAllowedFields(fields) {
       return request.resource.data.keys().hasOnly(fields);
     }
@@ -48,14 +60,19 @@ service cloud.firestore {
     }
 
     function isValidSavedState(userId) {
-      return hasOnlyAllowedFields(['uid', 'updatedAt', 'state']) &&
-        hasRequiredFields(['uid', 'updatedAt', 'state']) &&
+      return hasOnlyAllowedFields(['uid', 'updatedAt', 'revision', 'updatedBy', 'state']) &&
+        hasRequiredFields(['uid', 'updatedAt', 'revision', 'updatedBy', 'state']) &&
         request.resource.data.uid is string &&
         request.resource.data.uid == userId &&
         request.resource.data.uid == request.auth.uid &&
-        request.resource.data.updatedAt is string &&
-        request.resource.data.updatedAt.size() >= 20 &&
-        request.resource.data.updatedAt.size() <= 40 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.revision is number &&
+        request.resource.data.revision >= 1 &&
+        hasForwardRevision(userId) &&
+        request.resource.data.updatedBy is string &&
+        request.resource.data.updatedBy.size() >= 8 &&
+        request.resource.data.updatedBy.size() <= 80 &&
         request.resource.data.state is map &&
         request.resource.data.state.keys().hasOnly([
           'theme',

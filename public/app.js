@@ -2,6 +2,8 @@ const legacyStorageKey = "donewise.tasks";
 console.log("app.js latest loaded");
 const storageKey = "donewise.categories.v1";
 const storageBackupKey = `${storageKey}.backup`;
+const syncDeviceIdKey = "donewise.sync.deviceId";
+const syncRevisionKey = "donewise.sync.revision";
 const fallbackFirebaseConfig = {
   apiKey: "YOUR_API_KEY",
   authDomain: "choreganizer-2a962.firebaseapp.com",
@@ -163,6 +165,11 @@ let firestoreDb = null;
 let currentUser = null;
 let cloudSaveTimer = null;
 let isApplyingCloudState = false;
+let cloudUnsubscribe = null;
+let lastSyncedRevision = readStoredSyncRevision();
+let cloudRevision = lastSyncedRevision;
+let hasPendingCloudSave = false;
+const syncDeviceId = readOrCreateSyncDeviceId();
 let pullStartY = null;
 let pullDistance = 0;
 let pullRefreshing = false;
@@ -259,6 +266,9 @@ function addTaskFromForm(taskForm) {
     inputElement.value = "";
   });
   saveAndRender();
+  if (isMobileCategoryRail()) {
+    list.scrollTop = 0;
+  }
   focusMatchingTaskInput(taskForm);
 }
 
@@ -867,11 +877,13 @@ async function initAuth(options = {}) {
           signOutButton.textContent = "Sign out";
         }
         await loadCloudState(user);
+        startCloudStateListener(user);
         console.log("UID:", user.uid);
         return;
       }
 
       currentUser = null;
+      stopCloudStateListener();
       if (signInButton) {
         signInButton.hidden = false;
         signInButton.disabled = false;
@@ -918,27 +930,37 @@ async function loadCloudState(user) {
       return;
     }
 
-    const cloudState = snapshot.data()?.state;
-    if (!isValidState(cloudState)) {
+    const cloudDocument = readCloudStateDocument(snapshot);
+    if (!cloudDocument) {
       await saveCloudState();
       return;
     }
 
-    if (isBlankShellState(cloudState) && !isBlankShellState(appState)) {
+    cloudRevision = cloudDocument.revision;
+
+    const cloudTaskCount = countStoredTasks(cloudDocument.state);
+    const localTaskCount = countStoredTasks(appState);
+
+    if (cloudTaskCount === 0 && localTaskCount > 0) {
       await saveCloudState();
       return;
     }
 
-    if (getStateWeight(cloudState) > getStateWeight(appState)) {
-      isApplyingCloudState = true;
-      appState = prepareStoredState(cloudState);
-      saveState();
+    if (localTaskCount === 0) {
+      applyCloudState(cloudDocument);
+      return;
+    }
+
+    if (cloudDocument.revision > lastSyncedRevision) {
+      appState = mergeSavedStates(cloudDocument.state, appState);
+      persistLocalState(appState);
       render();
-      isApplyingCloudState = false;
+      await saveCloudState();
       return;
     }
 
-    await saveCloudState();
+    lastSyncedRevision = cloudDocument.revision;
+    storeSyncRevision(lastSyncedRevision);
   } catch (error) {
     console.error("Firestore state load failed:", error);
   } finally {
@@ -946,9 +968,51 @@ async function loadCloudState(user) {
   }
 }
 
+function startCloudStateListener(user) {
+  stopCloudStateListener();
+  if (!firestoreDb || !firestoreApi || !user) return;
+
+  cloudUnsubscribe = firestoreApi.onSnapshot(
+    getUserStateDoc(user.uid),
+    (snapshot) => {
+      if (!snapshot.exists() || snapshot.metadata.hasPendingWrites) return;
+
+      const cloudDocument = readCloudStateDocument(snapshot);
+      if (!cloudDocument || cloudDocument.revision <= cloudRevision) return;
+
+      cloudRevision = cloudDocument.revision;
+      if (cloudDocument.updatedBy === syncDeviceId) {
+        lastSyncedRevision = cloudDocument.revision;
+        storeSyncRevision(lastSyncedRevision);
+        return;
+      }
+
+      if (hasPendingCloudSave) {
+        appState = mergeSavedStates(cloudDocument.state, appState);
+        persistLocalState(appState);
+        render();
+        saveCloudState();
+        return;
+      }
+
+      applyCloudState(cloudDocument);
+    },
+    (error) => {
+      console.error("Firestore state listener failed:", error);
+    }
+  );
+}
+
+function stopCloudStateListener() {
+  if (!cloudUnsubscribe) return;
+  cloudUnsubscribe();
+  cloudUnsubscribe = null;
+}
+
 function queueCloudSave() {
   if (isApplyingCloudState || !currentUser || !firestoreDb || !firestoreApi) return;
 
+  hasPendingCloudSave = true;
   window.clearTimeout(cloudSaveTimer);
   cloudSaveTimer = window.setTimeout(() => {
     saveCloudState();
@@ -958,6 +1022,7 @@ function queueCloudSave() {
 function flushCloudSave() {
   if (isApplyingCloudState || !currentUser || !firestoreDb || !firestoreApi) return;
 
+  hasPendingCloudSave = true;
   window.clearTimeout(cloudSaveTimer);
   saveCloudState();
 }
@@ -966,11 +1031,45 @@ async function saveCloudState() {
   if (isApplyingCloudState || !currentUser || !firestoreDb || !firestoreApi) return;
 
   try {
-    await firestoreApi.setDoc(getUserStateDoc(currentUser.uid), {
-      uid: currentUser.uid,
-      state: appState,
-      updatedAt: new Date().toISOString()
+    const stateToSave = cloneState(appState);
+    const savedDocument = await firestoreApi.runTransaction(firestoreDb, async (transaction) => {
+      const stateRef = getUserStateDoc(currentUser.uid);
+      const snapshot = await transaction.get(stateRef);
+      const cloudDocument = snapshot.exists() ? readCloudStateDocument(snapshot) : null;
+      const baseRevision = cloudDocument?.revision || 0;
+      const nextState =
+        cloudDocument && cloudDocument.revision > lastSyncedRevision
+          ? mergeSavedStates(cloudDocument.state, stateToSave)
+          : stateToSave;
+      const nextRevision = baseRevision + 1;
+
+      transaction.set(stateRef, {
+        uid: currentUser.uid,
+        state: nextState,
+        revision: nextRevision,
+        updatedBy: syncDeviceId,
+        updatedAt: firestoreApi.serverTimestamp()
+      });
+
+      return {
+        state: nextState,
+        revision: nextRevision,
+        updatedBy: syncDeviceId
+      };
     });
+
+    hasPendingCloudSave = false;
+    cloudRevision = savedDocument.revision;
+    lastSyncedRevision = savedDocument.revision;
+    storeSyncRevision(lastSyncedRevision);
+
+    if (JSON.stringify(appState) !== JSON.stringify(savedDocument.state)) {
+      isApplyingCloudState = true;
+      appState = prepareStoredState(savedDocument.state);
+      persistLocalState(appState);
+      render();
+      isApplyingCloudState = false;
+    }
   } catch (error) {
     console.error("Firestore state save failed:", error);
   }
@@ -978,6 +1077,120 @@ async function saveCloudState() {
 
 function getUserStateDoc(uid) {
   return firestoreApi.doc(firestoreDb, "users", uid, "app", "state");
+}
+
+function readCloudStateDocument(snapshot) {
+  const data = snapshot.data();
+  const state = data?.state;
+  if (!isValidState(state)) return null;
+
+  return {
+    state: prepareStoredState(cloneState(state)),
+    revision: Number.isFinite(data.revision) ? data.revision : 0,
+    updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : ""
+  };
+}
+
+function applyCloudState(cloudDocument) {
+  isApplyingCloudState = true;
+  appState = prepareStoredState(cloudDocument.state);
+  persistLocalState(appState);
+  render();
+  lastSyncedRevision = cloudDocument.revision;
+  cloudRevision = cloudDocument.revision;
+  storeSyncRevision(lastSyncedRevision);
+  isApplyingCloudState = false;
+}
+
+function mergeSavedStates(cloudState, localState) {
+  const cloud = prepareStoredState(cloneState(cloudState));
+  const local = prepareStoredState(cloneState(localState));
+  const mergedCategories = mergeCategories(cloud.categories, local.categories);
+  const activeCategoryExists = mergedCategories.some(
+    (category) => category.id === local.activeCategoryId
+  );
+
+  return prepareStoredState({
+    ...cloud,
+    ...local,
+    activeCategoryId: activeCategoryExists ? local.activeCategoryId : cloud.activeCategoryId,
+    categories: mergedCategories
+  });
+}
+
+function mergeCategories(cloudCategories, localCategories) {
+  const cloudById = new Map(cloudCategories.map((category) => [category.id, category]));
+  const localById = new Map(localCategories.map((category) => [category.id, category]));
+  const orderedIds = [
+    ...localCategories.map((category) => category.id),
+    ...cloudCategories
+      .map((category) => category.id)
+      .filter((id) => !localById.has(id))
+  ];
+
+  return orderedIds
+    .map((id) => {
+      const cloudCategory = cloudById.get(id);
+      const localCategory = localById.get(id);
+      if (!cloudCategory) return cloneState(localCategory);
+      if (!localCategory) return cloneState(cloudCategory);
+
+      return {
+        ...cloudCategory,
+        ...localCategory,
+        tasks: mergeTaskLists(cloudCategory.tasks || [], localCategory.tasks || [])
+      };
+    })
+    .filter(Boolean);
+}
+
+function mergeTaskLists(cloudTasks, localTasks) {
+  const cloudById = new Map(cloudTasks.map((task) => [task.id, task]));
+  const localById = new Map(localTasks.map((task) => [task.id, task]));
+  const orderedIds = [
+    ...localTasks.map((task) => task.id),
+    ...cloudTasks
+      .map((task) => task.id)
+      .filter((id) => !localById.has(id))
+  ];
+
+  return orderedIds
+    .map((id) => {
+      const cloudTask = cloudById.get(id);
+      const localTask = localById.get(id);
+      if (!cloudTask) return cloneState(localTask);
+      if (!localTask) return cloneState(cloudTask);
+
+      return {
+        ...cloudTask,
+        ...localTask,
+        subtasks: mergeTaskLists(cloudTask.subtasks || [], localTask.subtasks || [])
+      };
+    })
+    .filter(Boolean);
+}
+
+function cloneState(state) {
+  return JSON.parse(JSON.stringify(state));
+}
+
+function readOrCreateSyncDeviceId() {
+  const storedDeviceId = localStorage.getItem(syncDeviceIdKey);
+  if (storedDeviceId) return storedDeviceId;
+
+  const deviceId = createId();
+  localStorage.setItem(syncDeviceIdKey, deviceId);
+  return deviceId;
+}
+
+function readStoredSyncRevision() {
+  const revision = Number(localStorage.getItem(syncRevisionKey));
+  return Number.isFinite(revision) && revision > 0 ? revision : 0;
+}
+
+function storeSyncRevision(revision) {
+  if (!Number.isFinite(revision) || revision < 0) return;
+  localStorage.setItem(syncRevisionKey, String(revision));
 }
 
 function handlePullStart(event) {
@@ -1570,6 +1783,7 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
       notes.className = "task-notes inline-notes";
       notes.dataset.action = "notes";
       notes.placeholder = "";
+      disableMobileAutofill(notes);
       notes.spellcheck = false;
       notes.value = task.notes || "";
       notes.rows = 1;
@@ -1581,6 +1795,7 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
       notesPreview.dataset.action = "open-notes-field";
       notesPreview.setAttribute("aria-label", "Edit notes");
       notesPreview.readOnly = true;
+      disableMobileAutofill(notesPreview);
       notesPreview.spellcheck = false;
       notesPreview.value = hasHiddenNoteLines(task.notes) ? `${firstNoteLine}...` : firstNoteLine;
       notesPreview.rows = 1;
@@ -1592,6 +1807,7 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
       notesHint.dataset.action = "open-notes-field";
       notesHint.setAttribute("aria-label", "Add notes");
       notesHint.readOnly = true;
+      disableMobileAutofill(notesHint);
       notesHint.spellcheck = false;
       notesHint.value = "";
       notesHint.rows = 1;
@@ -1721,7 +1937,7 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
     subtaskForm.className = "subtask-form";
     subtaskForm.innerHTML = `
       <label class="sr-only">New sub-task</label>
-      <input type="text" placeholder="new sub-task" maxlength="240" autocomplete="off" spellcheck="false">
+      <input type="text" placeholder="new sub-task" maxlength="240" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other">
       <button type="submit" aria-label="Add sub-task">
         ${iconSvg("enter", "enter-glyph")}
       </button>
@@ -1744,7 +1960,8 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
     item.append(notesPanel);
   }
 
-  item.append(taskControls, notesIndicator, taskContent);
+  titleLine.append(notesIndicator);
+  item.append(taskControls, taskContent);
 
   if (appState.showTaskDeleteButtons) {
     const deleteButton = document.createElement("button");
@@ -1899,12 +2116,6 @@ function createNoteLineTicks(lineCount) {
 }
 
 function toggleTaskNotes(category, taskId, anchorElement = null) {
-  const shouldPreserveAnchor =
-    isMobileCategoryRail() && anchorElement?.classList?.contains("notes-indicator");
-  const previousAnchorTop = shouldPreserveAnchor
-    ? anchorElement.getBoundingClientRect().top
-    : null;
-
   updateTask(category, taskId, (task) => {
     task.notesOpen = !task.notesOpen;
     if (task.notesOpen && task.notesFieldOpen === undefined) {
@@ -1915,16 +2126,6 @@ function toggleTaskNotes(category, taskId, anchorElement = null) {
     }
   });
   saveAndRender();
-
-  if (!shouldPreserveAnchor) return;
-
-  const nextAnchor = list.querySelector(
-    `.task-item[data-id="${CSS.escape(taskId)}"] > .notes-indicator`
-  );
-  if (!nextAnchor) return;
-
-  const nextAnchorTop = nextAnchor.getBoundingClientRect().top;
-  list.scrollTop += nextAnchorTop - previousAnchorTop;
 }
 
 function collapseTaskTierForReorder(category, parentId) {
@@ -3257,6 +3458,7 @@ function createTimeSegmentInput(part, value, max, min = 0) {
   input.className = "due-time-segment";
   input.type = "text";
   input.inputMode = "numeric";
+  disableMobileAutofill(input);
   input.maxLength = 2;
   input.value = toTwoDigits(Number(value));
   input.min = String(min);
@@ -3281,6 +3483,7 @@ function createDateSegmentInput(part, value, max, length = 2) {
   input.className = `due-date-segment ${part}`;
   input.type = "text";
   input.inputMode = part === "month" ? "text" : "numeric";
+  disableMobileAutofill(input);
   input.maxLength = length;
   input.value =
     part === "month"
@@ -3384,6 +3587,7 @@ function startInlineEdit(target, currentValue, onSave, options = {}) {
   if (editor instanceof HTMLInputElement) {
     editor.type = "text";
   }
+  disableMobileAutofill(editor);
   editor.spellcheck = false;
   editor.value = currentValue;
   editor.maxLength = 120;
@@ -3547,6 +3751,17 @@ function updateInlineEditorWidth(editor) {
   } else {
     editor.style.width = `${width}px`;
   }
+}
+
+function disableMobileAutofill(field) {
+  if (!field) return;
+
+  field.autocomplete = "off";
+  field.autocapitalize = "sentences";
+  field.spellcheck = false;
+  field.setAttribute("autocorrect", "off");
+  field.setAttribute("data-lpignore", "true");
+  field.setAttribute("data-form-type", "other");
 }
 
 function resizeNotesField(notes) {
@@ -3842,15 +4057,25 @@ function focusMatchingTaskInput(sourceForm) {
     const targetForm = [...document.querySelectorAll("[data-task-form]")]
       .find((taskForm) => taskForm.classList.contains("task-form-bottom") === sourceForm.classList.contains("task-form-bottom"));
     const targetInput = targetForm?.querySelector("input:not(:disabled)");
-    targetInput?.focus();
+    focusWithoutScrolling(targetInput);
   });
 }
 
 function focusSubtaskInput(taskId) {
   requestAnimationFrame(() => {
     const taskItem = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`);
-    taskItem?.querySelector(".subtask-form input")?.focus();
+    focusWithoutScrolling(taskItem?.querySelector(".subtask-form input"));
   });
+}
+
+function focusWithoutScrolling(element) {
+  if (!element) return;
+
+  try {
+    element.focus({ preventScroll: true });
+  } catch {
+    element.focus();
+  }
 }
 
 function saveState() {
@@ -3859,12 +4084,16 @@ function saveState() {
     return;
   }
 
+  persistLocalState(appState);
+  queueCloudSave();
+}
+
+function persistLocalState(state) {
   const currentValue = localStorage.getItem(storageKey);
   if (currentValue) {
     localStorage.setItem(storageBackupKey, currentValue);
   }
-  localStorage.setItem(storageKey, JSON.stringify(appState));
-  queueCloudSave();
+  localStorage.setItem(storageKey, JSON.stringify(state));
 }
 
 function loadState() {
