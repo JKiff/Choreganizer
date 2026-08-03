@@ -9,10 +9,48 @@
     <link rel="shortcut icon" href="assets/choreganizer-logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/choreganizer-logo.svg">
     <link rel="manifest" href="site.webmanifest">
+    <script defer src="app.js?v=9.73"></script>
+    <link rel="stylesheet" href="assets/icons.css?v=1.8">
+    <link rel="stylesheet" href="styles.css?v=8.53">
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          const hostname = window.location.hostname;
+          const isLocalHost = hostname === "localhost"
+            || hostname === "127.0.0.1"
+            || hostname === "::1"
+            || hostname.startsWith("10.")
+            || hostname.startsWith("192.168.")
+            || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
 
-    <script defer src="assets/icons.js?v=1.3"></script>
-    <script defer src="app.js?v=1.3"></script>
-    <link rel="stylesheet" href="styles.css?v=1.3">
+          if (isLocalHost) {
+            Promise.all([
+              navigator.serviceWorker.getRegistrations()
+                .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister()))),
+              "caches" in window
+                ? caches.keys().then((keys) => Promise.all(
+                    keys
+                      .filter((key) => key.startsWith("choreganizer-app-shell-"))
+                      .map((key) => caches.delete(key))
+                  ))
+                : Promise.resolve()
+            ]).then(() => {
+              if (navigator.serviceWorker.controller && !sessionStorage.getItem("choreganizerLocalSwReset")) {
+                sessionStorage.setItem("choreganizerLocalSwReset", "1");
+                window.location.reload();
+              }
+            }).catch((error) => {
+              console.warn("Choreganizer local service worker reset failed:", error);
+            });
+            return;
+          }
+
+          navigator.serviceWorker.register("service-worker.js?v=277").catch((error) => {
+            console.warn("Choreganizer offline shell registration failed:", error);
+          });
+        });
+      }
+    </script>
   </head>
   <body>
     <script>
@@ -57,78 +95,49 @@
         document.body.prepend(notice);
       });
     </script>
-    <div id="choreganizer-icon-sprite" hidden>
-      <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
-        <symbol id="gear" viewBox="0 0 24 24">
-          <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>
-          <path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.04.04a2 2 0 0 1-2.83 2.83l-.04-.04a1.8 1.8 0 0 0-1.98-.36 1.8 1.8 0 0 0-1.1 1.65V21a2 2 0 0 1-4 0v-.06a1.8 1.8 0 0 0-1.1-1.65 1.8 1.8 0 0 0-1.98.36l-.04.04a2 2 0 0 1-2.83-2.83l.04-.04A1.8 1.8 0 0 0 4.6 15a1.8 1.8 0 0 0-1.65-1.1H3a2 2 0 0 1 0-4h.06A1.8 1.8 0 0 0 4.7 8.8a1.8 1.8 0 0 0-.36-1.98l-.04-.04a2 2 0 0 1 2.83-2.83l.04.04a1.8 1.8 0 0 0 1.98.36 1.8 1.8 0 0 0 1.1-1.65V3a2 2 0 0 1 4 0v.06a1.8 1.8 0 0 0 1.1 1.65 1.8 1.8 0 0 0 1.98-.36l.04-.04a2 2 0 0 1 2.83 2.83l-.04.04a1.8 1.8 0 0 0-.36 1.98 1.8 1.8 0 0 0 1.65 1.1H21a2 2 0 0 1 0 4h-.06A1.8 1.8 0 0 0 19.4 15Z"/>
-        </symbol>
-        <symbol id="chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
-        <symbol id="chevron-down" viewBox="0 0 24 24"><path d="M5 9l7 6 7-6"/></symbol>
-        <symbol id="person" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
-        <symbol id="enter" viewBox="0 0 24 24"><path d="M6 6v7a3 3 0 0 0 3 3h9"/><path d="M15 12l4 4-4 4"/></symbol>
-        <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
-        <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></symbol>
-        <symbol id="arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></symbol>
-        <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol>
-        <symbol id="ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></symbol>
-        <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/></symbol>
-        <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
-        <symbol id="checkbox-checked" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3L16.5 9"/></symbol>
-        <symbol id="checkbox-timer" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="4"/><path d="M12 10v2.5l1.8 1.1"/></symbol>
-        <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 10h6l2 2h9v7H3.5v-9Z"/><path d="M3.5 12h17"/><rect x="5" y="3.5" width="7" height="7" rx="1.6"/><path d="M6.8 7l1.6 1.5 2.5-3"/><path d="M15 4.5v4.8"/><path d="M13.2 7.6L15 9.4l1.8-1.8"/></symbol>
-        <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
-        <symbol id="eye-closed" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.5 2.5 0 0 0 2.8 2.8"/><path d="M7.2 7.7C4.2 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.7 0 3.2-.48 4.45-1.16"/><path d="M19.6 14.6A14 14 0 0 0 21.5 12S18 6 12 6c-.78 0-1.52.1-2.2.27"/></symbol>
-        <symbol id="arrow-up-down" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M8 8l4-4 4 4"/><path d="M8 16l4 4 4-4"/></symbol>
-        <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
-        <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><rect x="5" y="5" width="11" height="11" rx="2" opacity="0.55"/></symbol>
-        <symbol id="select-all" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="2"/><path d="M8 9h8"/><path d="M8 12h8"/><path d="M8 15h5"/><path d="M4 4h3"/><path d="M17 4h3"/><path d="M4 20h3"/><path d="M17 20h3"/></symbol>
-        <symbol id="tag" viewBox="0 0 24 24"><path d="M20 13l-7 7-9-9V4h7l9 9Z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
-        <symbol id="bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></symbol>
-        <symbol id="cart" viewBox="0 0 24 24"><path d="M4 5h2l2 10h9l2-7H7"/><circle cx="10" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></symbol>
-        <symbol id="plane" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-7-8-3Z"/><path d="M11 14l4-4"/></symbol>
-        <symbol id="briefcase" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5h6v2"/><path d="M4 12h16"/></symbol>
-        <symbol id="message" viewBox="0 0 24 24"><path d="M5 5h14v10H8l-3 4V5Z"/></symbol>
-        <symbol id="choreganizer-logo" viewBox="0 0 32 42">
-          <g fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21.8 7.3C14.8 6.4 8 11.1 8 18.5S14.8 30.6 21.8 29.3"/>
-            <path d="M21.8 7.3C14.8 6.4 8 11.1 8 18.5S14.8 30.6 21.8 29.3" transform="translate(32 10.5) scale(-1 1)"/>
-          </g>
-        </symbol>
-      </svg>
-    </div>
     <main class="app-shell">
       <aside class="category-sidebar" aria-label="Categories">
         <div class="sidebar-header">
-          <h1>Choreganizer</h1>
-          <button id="settings-toggle" class="settings-toggle" type="button" aria-label="Settings" aria-expanded="false">
-            <svg aria-hidden="true"><use href="#gear"></use></svg>
+          <button id="global-menu-toggle" class="global-menu-toggle context-menu-button" type="button" aria-label="Global menu" aria-expanded="false">
+            <span class="context-menu-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="context-menu-label">Menu</span>
           </button>
           <button id="sidebar-collapse" class="sidebar-collapse" type="button" aria-label="Collapse sidebar" aria-expanded="true">
-            <svg aria-hidden="true"><use href="#chevron-left"></use></svg>
+            <span class="svg-icon icon-chevron-left" aria-hidden="true"></span>
+            <span>Collapse</span>
           </button>
+
+          <div id="global-menu" class="app-context-menu global-menu" hidden role="menu" aria-label="Global menu">
+            <button id="global-menu-find" class="global-menu-action" type="button" role="menuitem">
+              <span class="svg-icon icon-search" aria-hidden="true"></span>
+              <span>Find</span>
+            </button>
+            <button id="global-menu-settings" class="global-menu-action has-subcontext" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-global-context-submenu="settings">
+              <span class="svg-icon icon-gear" aria-hidden="true"></span>
+              <span>Settings</span>
+              <span class="subcontext-arrow" aria-hidden="true">&rsaquo;</span>
+            </button>
+            <button id="global-menu-hotkeys" class="global-menu-action global-menu-hotkeys" type="button" role="menuitem">
+              <span class="svg-icon icon-flame" aria-hidden="true"></span>
+              <span>Hotkeys</span>
+            </button>
+          </div>
 
           <div id="settings-menu" class="settings-menu" hidden>
             <div class="settings-menu-header">
               <h2>Settings</h2>
               <button id="settings-close" class="settings-close" type="button" aria-label="Close settings">x</button>
             </div>
+            <button id="open-local-emulator" class="settings-local-emulator" type="button">Open local emulator</button>
             <div class="settings-account">
               <span class="settings-account-icon" aria-hidden="true">
-                <svg><use href="#person"></use></svg>
+                <span class="svg-icon icon-person" aria-hidden="true"></span>
               </span>
               <span class="settings-account-actions">
                 <button id="signInBtn" class="settings-auth-button" type="button">Sign in</button>
                 <button id="signOutBtn" class="settings-auth-button" type="button" hidden>Sign out</button>
               </span>
             </div>
-            <label class="settings-row">
-              <span>Auto-collapse during reorder</span>
-              <span class="title-menu-switch">
-                <input id="auto-collapse-reorder-toggle" type="checkbox" role="switch">
-                <span aria-hidden="true"></span>
-              </span>
-            </label>
             <label class="settings-row">
               <span>Time format</span>
               <span class="time-format-switch">
@@ -145,35 +154,99 @@
               <span class="text-wrap-switch">
                 <input id="text-wrap-toggle" type="checkbox" role="switch" aria-label="Wrap task titles">
                 <span class="text-wrap-track" aria-hidden="true">
-                  <span>truncate</span>
-                  <span>wrap</span>
+                  <span class="wrap-mode-icon truncate"></span>
+                  <span class="wrap-mode-icon wrap"></span>
                   <i></i>
                 </span>
               </span>
             </label>
-            <p class="settings-version">Version 0.11</p>
+            <label class="settings-row">
+              <span>Respect nesting</span>
+              <span class="nesting-boundary-switch">
+                <input id="nesting-boundary-toggle" type="checkbox" role="switch" aria-label="Respect nesting boundaries when shifting focus or moving tasks">
+                <span class="nesting-boundary-track" aria-hidden="true">
+                  <span>all</span>
+                  <span>tier</span>
+                  <i></i>
+                </span>
+              </span>
+            </label>
+            <section class="settings-card debug-settings-card">
+              <div class="settings-card-header">
+                <span class="settings-card-icon" aria-hidden="true">
+                  <span class="svg-icon icon-bug" aria-hidden="true"></span>
+                </span>
+                <span class="settings-card-title">Debug mode</span>
+                <label class="toggle title-menu-switch settings-icon-switch debug-mode-switch">
+                  <input id="ui-debug-toggle" type="checkbox" role="switch" aria-label="Show UI debug outlines">
+                  <span aria-hidden="true">
+                    <span class="svg-icon icon-bug" aria-hidden="true"></span>
+                  </span>
+                </label>
+              </div>
+              <div class="settings-submenu debug-settings-submenu" role="menu" aria-label="Debug element toggles">
+                <div class="settings-submenu-title">UI elements</div>
+                <div id="debug-element-list" class="checkable-list debug-element-list" aria-label="Debug elements"></div>
+              </div>
+            </section>
+            <section class="settings-card hotkeys-settings-card">
+              <div class="settings-card-header">
+                <span class="settings-card-icon" aria-hidden="true">
+                  <span class="settings-card-glyph">HK</span>
+                </span>
+                <span class="settings-card-title">Hotkeys</span>
+                <button id="hotkeys-open" class="settings-card-action" type="button">Configure</button>
+              </div>
+            </section>
+            <label class="settings-row settings-scale-row">
+              <span>UI scale</span>
+              <span class="ui-scale-control">
+                <input id="ui-scale-input" type="range" min="80" max="160" step="5" aria-label="UI scale">
+                <output id="ui-scale-output" for="ui-scale-input">100%</output>
+              </span>
+            </label>
+            <section class="settings-card backup-settings-card">
+              <div class="settings-card-header">
+                <span class="settings-card-icon" aria-hidden="true">
+                  <span class="svg-icon icon-copy" aria-hidden="true"></span>
+                </span>
+                <span class="settings-card-title">Local snapshot</span>
+              </div>
+              <div class="snapshot-actions">
+                <button id="export-snapshot" class="settings-auth-button" type="button">Save snapshot</button>
+                <button id="import-snapshot" class="settings-auth-button" type="button">Restore snapshot</button>
+                <input id="snapshot-file-input" type="file" accept="application/json,.json" hidden>
+              </div>
+              <p id="snapshot-status" class="snapshot-status" aria-live="polite"></p>
+            </section>
+            <p class="settings-version">Version 6.07</p>
           </div>
         </div>
 
         <div class="category-stack">
           <div class="sidebar-footer">
             <div id="category-form" class="category-form">
-              <label class="sr-only" for="category-input">New category</label>
-              <input id="category-input" type="text" placeholder="Add category..." autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" maxlength="80">
+              <label class="sr-only" for="category-input">Add category</label>
+              <input id="category-input" type="text" placeholder="Add category" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" maxlength="80">
               <button id="add-category" class="category-submit" type="button" aria-label="Add category">
-                <svg class="enter-glyph" aria-hidden="true"><use href="#enter"></use></svg>
+                <span class="svg-icon icon-plus" aria-hidden="true"></span>
               </button>
             </div>
           </div>
 
           <nav id="category-list" class="category-list" aria-label="Category tabs"></nav>
           <span class="mobile-category-title">Choreganizer</span>
-          <div class="mobile-category-actions">
+          <div class="mobile-category-add-layer">
             <button id="add-category-mobile" class="mobile-add-category" type="button" aria-label="Add category">
-              <svg aria-hidden="true"><use href="#plus"></use></svg>
+              <span class="svg-icon icon-plus" aria-hidden="true"></span>
             </button>
+          </div>
+          <div class="mobile-category-actions">
             <button id="mobile-sidebar-collapse" class="mobile-sidebar-collapse" type="button" aria-label="Expand categories" aria-expanded="false">
-              <svg aria-hidden="true"><use href="#chevron-down"></use></svg>
+              <span class="svg-icon icon-chevron-down" aria-hidden="true"></span>
+            </button>
+            <button id="mobile-global-menu-toggle" class="mobile-global-menu-toggle context-menu-button" type="button" aria-label="Global menu" aria-expanded="false">
+              <span class="context-menu-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             </button>
           </div>
         </div>
@@ -181,6 +254,7 @@
 
       <section class="workspace" aria-label="To-do list">
         <div class="workspace-main">
+          <div class="mobile-pull-header">
           <div class="workspace-title-row">
             <div id="category-color-picker" class="theme-swatch" aria-label="Category color">
               <button id="category-color-toggle" class="theme-swatch-toggle" type="button" aria-label="Choose category color" aria-expanded="false"></button>
@@ -189,25 +263,97 @@
             </div>
             <div class="category-title-cluster">
               <button id="active-category-title" class="active-category-title" type="button">Today</button>
+              <div class="category-title-pilltabs" aria-label="Category panels">
+                <div class="category-pilltab-row">
+                  <button class="category-pilltab" type="button" data-category-pilltab="sorting" aria-expanded="false" aria-controls="category-sorting-panel" title="Sorting">
+                    <span class="category-sort-glyph" aria-hidden="true">
+                      <span class="category-sort-axis"><i>^</i><b></b><i>v</i></span>
+                      <span class="category-sort-lines"><i></i><i></i><i></i></span>
+                    </span>
+                  </button>
+                  <button class="category-pilltab" type="button" data-category-pilltab="preferences" aria-expanded="false" aria-controls="category-preferences-panel" title="Preferences">
+                    <span class="svg-icon icon-gear" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div id="category-sorting-panel" class="category-pilltab-panel category-sorting-panel" data-category-pilltab-panel="sorting" hidden role="radiogroup" aria-label="Category task sorting">
+                  <div class="category-sort-specifier custom-order-specifier">
+                    <input id="category-sort-custom" type="radio" name="category-sort-mode" value="custom">
+                    <label for="category-sort-custom">custom</label>
+                  </div>
+                  <div class="category-sort-specifier">
+                    <input id="category-sort-alphabetical" type="radio" name="category-sort-mode" value="alphabetical">
+                    <label for="category-sort-alphabetical">abc</label>
+                    <button class="category-sort-direction" type="button" data-category-sort-direction="alphabetical" aria-label="Alphabetical sort direction"></button>
+                  </div>
+                  <div class="category-sort-specifier">
+                    <input id="category-sort-datetime" type="radio" name="category-sort-mode" value="datetime">
+                    <label for="category-sort-datetime" aria-label="Date and time"><span class="svg-icon icon-calendar" aria-hidden="true"></span></label>
+                    <button class="category-sort-direction" type="button" data-category-sort-direction="datetime" aria-label="Date and time sort direction"></button>
+                  </div>
+                </div>
+                <div id="category-preferences-panel" class="category-pilltab-panel" data-category-pilltab-panel="preferences" hidden>
+                  <label class="category-preference-row" for="category-new-task-position">
+                    <span class="category-preference-label">new tasks</span>
+                    <span class="category-task-position-switch">
+                      <input id="category-new-task-position" type="checkbox" role="switch" aria-label="Add new tasks to the end of each deck">
+                      <span class="category-task-position-track" aria-hidden="true">
+                        <span>beginning</span>
+                        <span>end</span>
+                        <i></i>
+                      </span>
+                    </span>
+                  </label>
+                  <label class="category-preference-row" for="category-title-pull-enabled">
+                    <span class="category-preference-label">title pull-tab</span>
+                    <span class="category-task-position-switch">
+                      <input id="category-title-pull-enabled" type="checkbox" role="switch" aria-label="Enable category title pull-tab">
+                      <span class="category-task-position-track" aria-hidden="true">
+                        <span>fixed</span>
+                        <span>active</span>
+                        <i></i>
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
               <label class="task-control-visibility" title="Show task control toggles" aria-label="Show task control toggles">
                 <input id="show-task-control-menu-toggle" type="checkbox" role="switch">
                 <span class="task-control-visibility-track" aria-hidden="true">
-                  <svg><use href="#eye-closed"></use></svg>
-                  <svg><use href="#eye"></use></svg>
+                  <span class="svg-icon icon-eye-closed" aria-hidden="true"></span>
+                  <span class="svg-icon icon-eye" aria-hidden="true"></span>
                   <i></i>
                 </span>
               </label>
             </div>
             <div id="category-title-menu-wrap" class="title-menu-wrap">
-              <button id="category-title-menu-toggle" class="title-menu-toggle" type="button" aria-label="Category options" aria-expanded="false">
-                <span></span>
-                <span></span>
-                <span></span>
+              <button id="category-title-menu-toggle" class="title-menu-toggle context-menu-button" type="button" aria-label="Category options" aria-expanded="false">
+                <span class="context-menu-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               </button>
-              <div id="category-title-menu" class="title-menu" hidden>
+              <div id="category-title-menu" class="app-context-menu title-menu" hidden>
+                <button id="title-archive-completed" class="title-menu-action" type="button">
+                  <span>Archive checked tasks</span>
+                  <span class="task-control-option-icon archive-complete-icon" aria-hidden="true">
+                    <svg class="archive-complete-box" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
+                    <span class="svg-icon icon-arrow-down archive-complete-arrow" aria-hidden="true"></span>
+                  </span>
+                </button>
+                <label class="title-menu-row">
+                  <span>Auto-archive checked tasks</span>
+                  <span class="category-auto-archive-control">
+                    <span class="task-control-option-icon archive-complete-icon" aria-hidden="true">
+                      <svg class="archive-complete-box" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
+                      <span class="svg-icon icon-arrow-down archive-complete-arrow" aria-hidden="true"></span>
+                    </span>
+                    <span class="category-auto-archive-infinity" aria-hidden="true">&infin;</span>
+                    <span class="title-menu-switch">
+                      <input id="title-auto-archive-completed" type="checkbox" role="switch" aria-label="Auto-archive checked tasks">
+                      <span aria-hidden="true"></span>
+                    </span>
+                  </span>
+                </label>
                 <button id="title-delete-category" class="title-menu-action danger" type="button">
                   <span>Delete category</span>
-                  <svg aria-hidden="true"><use href="#trash"></use></svg>
+                  <span class="svg-icon icon-trash" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -222,20 +368,19 @@
                     <span class="task-icon-switch-off"></span>
                     <span class="task-icon-switch-on">
                       <span class="task-control-option-icon reorder">
-                        <svg><use href="#arrow-up-down"></use></svg>
                         <span class="mini-hamburger"><span></span><span></span><span></span></span>
                       </span>
                     </span>
                   </span>
                 </span>
               </label>
-              <label class="task-control-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
+              <label class="task-control-chip task-delete-toggle-chip" title="Show task delete buttons" aria-label="Show task delete buttons">
                 <span class="title-menu-switch task-icon-switch">
                   <input id="show-task-delete-toggle" type="checkbox" role="switch">
                   <span aria-hidden="true">
                     <span class="task-icon-switch-off"></span>
                     <span class="task-icon-switch-on">
-                      <svg class="task-control-option-icon danger"><use href="#trash"></use></svg>
+                      <span class="svg-icon icon-trash task-control-option-icon danger" aria-hidden="true"></span>
                     </span>
                   </span>
                 </span>
@@ -248,7 +393,7 @@
                   <span aria-hidden="true">
                     <span class="task-icon-switch-off"></span>
                     <span class="task-icon-switch-on">
-                      <svg class="task-control-option-icon"><use href="#checkbox-checked"></use></svg>
+                      <span class="svg-icon icon-checkbox-checked task-control-option-icon" aria-hidden="true"></span>
                     </span>
                   </span>
                 </span>
@@ -259,30 +404,38 @@
                   <span aria-hidden="true">
                     <span class="task-icon-switch-off"></span>
                     <span class="task-icon-switch-on">
-                      <svg class="task-control-option-icon"><use href="#folder"></use></svg>
+                      <span class="task-control-option-icon archive-complete-icon">
+                        <svg class="archive-complete-box" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>
+                        <span class="svg-icon icon-arrow-down archive-complete-arrow" aria-hidden="true"></span>
+                      </span>
                     </span>
                   </span>
                 </span>
               </label>
               <label class="task-control-chip task-control-timer-chip" title="Completion timer seconds">
-                <svg class="task-control-timer-icon" aria-hidden="true"><use href="#checkbox-timer"></use></svg>
+                <span class="svg-icon icon-checkbox-timer task-control-timer-icon" aria-hidden="true"></span>
                 <input id="timed-completion-seconds" class="task-control-seconds" type="number" min="0" max="30" step="1" value="3" aria-label="Completion timer seconds">
               </label>
+            </div>
+            <div class="content-action-row">
+              <button id="collapse-all-tasks" class="content-action-button" type="button">
+                <span class="svg-icon icon-chevron-left" aria-hidden="true"></span>
+                <span>Collapse all</span>
+              </button>
             </div>
           </div>
 
           <div class="task-form task-form-bottom" data-task-form>
             <label class="sr-only" for="task-input-bottom">New task</label>
             <div class="task-input-wrap">
-              <input id="task-input-bottom" type="text" placeholder="add task..." autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" maxlength="120">
-              <button class="enter-submit" type="button" aria-label="Add task">
-                <svg class="enter-glyph" aria-hidden="true"><use href="#enter"></use></svg>
-              </button>
+              <input id="task-input-bottom" type="text" placeholder="add task..." autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false">
+              <button class="enter-submit" type="button" aria-label="Add task"></button>
             </div>
+          </div>
           </div>
 
           <div id="pull-refresh" class="pull-refresh" aria-hidden="true">
-            <span class="pull-refresh-spinner"></span>
+            <span class="svg-icon icon-choreganizer-logo pull-refresh-spinner" aria-hidden="true"></span>
           </div>
 
         <div id="task-list-wrap" class="task-list-wrap">
@@ -297,6 +450,56 @@
         </div>
       </section>
     </main>
+
+    <div id="hotkeys-window" class="floating-window hotkeys-window" hidden role="dialog" aria-modal="true" aria-labelledby="hotkeys-title">
+      <div class="floating-window-header">
+        <h2 id="hotkeys-title">Hotkeys</h2>
+        <button id="hotkeys-close" class="floating-window-close" type="button" aria-label="Close hotkeys">x</button>
+      </div>
+      <label class="sr-only" for="hotkeys-search">Search hotkeys</label>
+      <input id="hotkeys-search" class="hotkeys-search" type="search" placeholder="Search hotkeys..." autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div id="hotkeys-list" class="hotkeys-list"></div>
+    </div>
+
+    <div id="find-window" class="floating-window find-window" hidden role="dialog" aria-modal="true" aria-labelledby="find-title">
+      <div class="floating-window-header">
+        <h2 id="find-title">Find</h2>
+        <button id="find-close" class="floating-window-close" type="button" aria-label="Close find">x</button>
+      </div>
+      <label class="sr-only" for="find-input">Find tasks</label>
+      <input id="find-input" class="find-input" type="search" placeholder="Find tasks..." autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div id="find-tabs" class="find-tabs" role="tablist" aria-label="Find scope"></div>
+      <div id="find-results" class="find-results" aria-live="polite"></div>
+    </div>
+
+    <div id="bug-report-dialog" class="floating-window bug-report-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="bug-report-title">
+      <div class="floating-window-header">
+        <h2 id="bug-report-title">Bug snapshot</h2>
+        <button id="bug-report-close" class="floating-window-close" type="button" aria-label="Close bug snapshot">x</button>
+      </div>
+      <div class="bug-report-code-row">
+        <span>Code</span>
+        <strong id="bug-report-code">BUG-0000</strong>
+      </div>
+      <label class="bug-report-field">
+        <span>Affiliation</span>
+        <select id="bug-report-affiliation">
+          <option value="layout">Layout</option>
+          <option value="cloud-sync">Cloud sync</option>
+          <option value="tabmenu">Tabmenu</option>
+          <option value="contextmenu">Contextmenu</option>
+        </select>
+      </label>
+      <label class="bug-report-field">
+        <span>Summary</span>
+        <textarea id="bug-report-summary" rows="3" placeholder="brief bug summary"></textarea>
+      </label>
+      <div class="bug-report-actions">
+        <button id="bug-report-submit" type="button">Save snapshot</button>
+        <button id="bug-report-cancel" type="button">Cancel</button>
+      </div>
+      <p id="bug-report-status" class="bug-report-status" aria-live="polite"></p>
+    </div>
 
     <template id="empty-state-template">
       <li class="empty-state" aria-hidden="true"></li>
