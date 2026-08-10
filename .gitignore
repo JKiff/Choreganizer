@@ -1,6 +1,10 @@
 # Logs
 logs
 *.log
+.diagnostics/dsm-trace.ndjson
+.diagnostics/bug-reports/
+.diagnostics/
+.tmp-edge-*/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

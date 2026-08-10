@@ -1,5 +1,6 @@
 const legacyStorageKey = "donewise.tasks";
 console.log("app.js latest loaded");
+const appVersion = "6.63";
 const storageKey = "donewise.categories.v1";
 const storageBackupKey = `${storageKey}.backup`;
 const syncDeviceIdKey = "donewise.sync.deviceId";
@@ -8,8 +9,22 @@ const localEmulatorHostKey = "donewise.localEmulator.host";
 const bugReportAffiliationKey = "donewise.bugReport.affiliation";
 const localEmulatorPort = 5000;
 const localFeatureManifestCategoryId = "__local_feature_manifest__";
-const localFeatureManifestSeedVersion = "2026-07-18-widget-frame-long-notes-v2";
-const localFeatureManifestSeedTimestamp = Date.parse("2026-07-17T00:00:00.000Z");
+const localFeatureManifestSeedVersion = "2026-08-09-inline-command-palette-v1";
+const localFeatureManifestSeedTimestamp = Date.parse("2026-08-06T00:00:00.000Z");
+const dsmPhase = 1;
+const dsmFrameHistoryLimit = 24;
+const dsmStructuralHistoryLimit = 32;
+const layoutDebugHistoryLimit = 32;
+// Mobile DSM glide tuning. Velocity is measured in timeline pixels per millisecond.
+const dsmMobileGlide = {
+  minimumLaunchVelocity: 0.08,
+  maximumLaunchVelocity: 2.6,
+  velocitySmoothing: 0.35,
+  distanceMultiplier: 1,
+  frictionPerFrame: 0.92,
+  stopVelocity: 0.015,
+  maximumDurationMs: 900
+};
 const fallbackFirebaseConfig = {
   apiKey: "AIzaSyDpWVJS3AEAQJOZnCwpzVn5albIG4hxf8c",
   authDomain: "choreganizer-2a962.firebaseapp.com",
@@ -46,7 +61,6 @@ const categoryTitlePilltabs = document.querySelector(".category-title-pilltabs")
 const categorySortingPanel = document.querySelector("#category-sorting-panel");
 const categoryPreferencesPanel = document.querySelector("#category-preferences-panel");
 const categoryNewTaskPositionToggle = document.querySelector("#category-new-task-position");
-const categoryTitlePullEnabledToggle = document.querySelector("#category-title-pull-enabled");
 const activeCategoryTitle = document.querySelector("#active-category-title");
 const workspaceMain = document.querySelector(".workspace-main");
 const workspaceTitleRow = document.querySelector(".workspace-title-row");
@@ -86,6 +100,7 @@ const bugReportCloseButton = document.querySelector("#bug-report-close");
 const bugReportCancelButton = document.querySelector("#bug-report-cancel");
 const bugReportSubmitButton = document.querySelector("#bug-report-submit");
 const bugReportCode = document.querySelector("#bug-report-code");
+const bugReportVersion = document.querySelector("#bug-report-version");
 const bugReportAffiliation = document.querySelector("#bug-report-affiliation");
 const bugReportSummary = document.querySelector("#bug-report-summary");
 const bugReportStatus = document.querySelector("#bug-report-status");
@@ -166,7 +181,7 @@ const findScopes = [
   { id: "content", label: "Content" },
   { id: "tag", label: "Tags" }
 ];
-const bugReportAffiliationIds = ["layout", "cloud-sync", "tabmenu", "contextmenu"];
+const bugReportAffiliationIds = ["layout", "dsm", "cloud-sync", "tabmenu", "contextmenu"];
 const hotkeyActions = [
   {
     id: "find",
@@ -317,14 +332,14 @@ const debugElementOptions = [
   },
   {
     id: "notesPanel",
-    label: "Notes panel",
+    label: "Doc panel",
     selector: ".task-notes-panel",
     shellClass: "debug-shell-notes-panel",
     color: "#b68cff"
   },
   {
     id: "notesText",
-    label: "Notes text",
+    label: "Doc text",
     selector: ".task-notes, .task-note-summary",
     shellClass: "debug-shell-notes-text",
     color: "#8ecae6"
@@ -402,6 +417,13 @@ const monthNames = [
 function iconSvg(icon, className = "") {
   const classes = ["svg-icon", `icon-${icon}`, className].filter(Boolean).join(" ");
   return `<span class="${classes}" aria-hidden="true"></span>`;
+}
+
+function getTaskCardStateIconMarkup(state) {
+  if (state === "maximized") {
+    return `<svg class="task-card-state-maximize-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h7v7M20 4l-8 8M11 20H4v-7M4 20l8-8"></path></svg>`;
+  }
+  return iconSvg("chevron-down", state === "open" ? "task-card-state-open-icon" : "");
 }
 
 function contextMenuDotsMarkup() {
@@ -488,6 +510,78 @@ function initTitleLayoutDebug() {
   window.setTimeout(() => {
     updateTitleLayoutDebugPanel(lastDebugSourceElement || document.activeElement, panel);
   }, 0);
+}
+
+function createAddressSlug(value) {
+  return String(value || "")
+    .trim()
+    .toLocaleLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/gu, "")
+    .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
+    .replace(/^-+|-+$/gu, "") || "untitled";
+}
+
+function createTaskAddress(category, taskId) {
+  const path = getTaskPath(category?.tasks || [], taskId);
+  return `#/${[category?.name || "category", ...path.map((task) => task.title || "task")]
+    .map(createAddressSlug)
+    .map(encodeURIComponent)
+    .join("/")}`;
+}
+
+function createAbsoluteTaskShortcutUrl(address) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = address.startsWith("#") ? address.slice(1) : address;
+  return url.href;
+}
+
+async function spawnTaskLocationShortcut(name, address) {
+  const url = createAbsoluteTaskShortcutUrl(address);
+  if (isMobileCategoryRail() && navigator.share) {
+    try {
+      await navigator.share({ title: name, text: name, url });
+      return true;
+    } catch (error) {
+      if (error?.name === "AbortError") return false;
+    }
+  }
+  if (!isMobileCategoryRail()) {
+    const fileName = `${createAddressSlug(name)}.url`;
+    downloadBlob(new Blob([`[InternetShortcut]\r\nURL=${url}\r\n`], { type: "application/internet-shortcut" }), fileName);
+    return true;
+  }
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(url);
+    return true;
+  }
+  window.prompt("Copy shortcut address", url);
+  return true;
+}
+
+function resolveTaskAddressFromLocation() {
+  const segments = window.location.hash.replace(/^#\/?/u, "").split("/").filter(Boolean).map((part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+  if (segments.length < 2) return false;
+  const category = appState.categories.find((item) => createAddressSlug(item.name) === segments[0]);
+  if (!category) return false;
+  let tasks = category.tasks || [];
+  const path = [];
+  for (const segment of segments.slice(1)) {
+    const task = tasks.find((item) => createAddressSlug(item.title) === segment);
+    if (!task) return false;
+    path.push(task);
+    tasks = task.subtasks || [];
+  }
+  const destination = path.at(-1);
+  if (!destination) return false;
+  path.slice(0, -1).forEach((task) => { task.childrenOpen = true; });
+  appState.activeCategoryId = category.id;
+  appState.focusedElement = { type: "task", taskId: destination.id };
+  rememberFocusedTaskForCategory(category.id, destination.id);
+  return true;
 }
 
 function isTitleFocusHoldActive() {
@@ -1049,6 +1143,9 @@ let lastPointerDownTarget = null;
 let textFocusPointerTarget = null;
 let textFocusPointerId = null;
 let textFocusClickTarget = null;
+let textFocusPointerStartX = 0;
+let textFocusPointerStartY = 0;
+let textFocusPointerMaxDistance = 0;
 let mobileCategoryExpanded = false;
 let sidebarTitleResizeFrame = null;
 let activeTagPicker = null;
@@ -1065,12 +1162,26 @@ let currentFindMatches = [];
 let keyboardMoveState = null;
 let categoryMoveState = null;
 let activeTaskContextMenu = null;
+let maximizedTaskView = null;
+let activeContentLinkEditor = null;
+let activeInlineCommandPalette = null;
 let activeGlobalContextMenu = null;
 let pendingBugReportDraft = null;
 let mobileTaskMoveControls = null;
 let categoryMoveControls = null;
 let taskWidgetFrameBoundsFrame = null;
 let suppressTaskWidgetFrameScrollSave = false;
+let dsmProjection = null;
+let dsmFrameHistory = [];
+let dsmStructuralHistory = [];
+let dsmTickIndex = 0;
+let dsmPositionSaveTimer = null;
+let suppressDsmPhysicalScroll = false;
+let dsmNavigationAnimationFrame = null;
+let dsmNavigationAnimationToken = 0;
+let pendingDsmModelRebase = null;
+let activeDsmCaretNavigation = null;
+let mobileNotesCaretRevealToken = 0;
 let categoryMoveFadeId = "";
 let categoryMoveRestoreAddPullOpen = null;
 let categoryLongPressTimer = null;
@@ -1082,13 +1193,19 @@ let pendingArchiveFocusHandoff = null;
 let shouldCenterInitialTaskDeckFocus = true;
 let mobileTaskCameraFrame = null;
 let mobileTaskCameraHandoffAnimations = [];
+let mobileIndentAlignmentTaskId = "";
+let mobileIndentFocusPriorityTaskId = "";
 let mobileCategoryTitlePull = 0;
 let mobileCategoryTitleSnapUntil = 0;
 let mobileCategoryAddPullOpen = true;
 let mobileCategoryRailGesture = null;
 let mobileTaskDeckPullGesture = null;
+let mobileDsmGestureSequence = 0;
+let mobileDsmGlideFrame = null;
+let mobileDsmGlideToken = 0;
 let mobileTaskDeckManualScrollUntil = 0;
 let mobileTaskDeckLastScrollTop = 0;
+let mobileDeckDeferredActivation = null;
 let mobileEditorVisibilitySuppressedUntil = 0;
 let pendingCloudUiMutation = null;
 let inlineTagRowDragState = null;
@@ -1098,6 +1215,7 @@ let pendingMobileTaskCameraBehavior = "";
 let pendingMobileTaskCameraHandoff = null;
 let newTaskEnterWheelReady = false;
 let categorySortingWheelReady = false;
+let taskCardStateWheelReady = false;
 let temporaryNewTaskEnterMode = "";
 let temporaryNewTaskEnterKeyDown = false;
 let stickyNewTaskEnterChordDown = false;
@@ -1105,6 +1223,9 @@ const debugExpandedKeys = new Set();
 const debugMutedKeys = new Set();
 let tabMenuTraceEntries = [];
 let tabMenuTraceIndex = 0;
+let layoutDebugHistory = [];
+let layoutDebugFrameIndex = 0;
+const mobileTapGestureThreshold = 7;
 
 window.addEventListener("resize", () => {
   closeTaskContextMenu();
@@ -1126,6 +1247,8 @@ window.visualViewport?.addEventListener("scroll", () => {
 
 document.addEventListener("click", handleTabMenuTraceInputEvent, true);
 document.addEventListener("keydown", handleTabMenuTraceInputEvent, true);
+document.addEventListener("keydown", handleDsmCaretNavigationKeyDown, true);
+document.addEventListener("keyup", handleDsmCaretNavigationKeyUp, true);
 
 function handleTabMenuTraceInputEvent(event) {
   if (!shouldRecordTabMenuTraceEvent(event)) return;
@@ -1145,7 +1268,7 @@ list?.addEventListener("scroll", () => {
 }, { passive: true });
 list?.addEventListener("scroll", preserveTaskContextMenuAnchor, { passive: true });
 list?.addEventListener("touchmove", markMobileTaskDeckManualScroll, { passive: true });
-list?.addEventListener("touchstart", handleMobileTaskDeckTouchStart, { passive: true });
+list?.addEventListener("touchstart", handleMobileTaskDeckTouchStart, { passive: false });
 list?.addEventListener("touchmove", handleMobileTaskDeckTouchMove, { passive: false });
 list?.addEventListener("touchend", handleMobileTaskDeckTouchEnd, { passive: true });
 list?.addEventListener("touchcancel", handleMobileTaskDeckTouchEnd, { passive: true });
@@ -1167,10 +1290,25 @@ document.addEventListener(
     textFocusPointerTarget = textTarget;
     textFocusPointerId = textTarget ? event.pointerId : null;
     textFocusClickTarget = null;
+    textFocusPointerStartX = event.clientX;
+    textFocusPointerStartY = event.clientY;
+    textFocusPointerMaxDistance = 0;
 
     if (shouldDelayNativeTextFocus(textTarget)) {
       event.preventDefault();
     }
+  },
+  true
+);
+
+document.addEventListener(
+  "pointermove",
+  (event) => {
+    if (!textFocusPointerTarget || event.pointerId !== textFocusPointerId) return;
+    textFocusPointerMaxDistance = Math.max(
+      textFocusPointerMaxDistance,
+      Math.hypot(event.clientX - textFocusPointerStartX, event.clientY - textFocusPointerStartY)
+    );
   },
   true
 );
@@ -1183,15 +1321,33 @@ document.addEventListener(
       textTarget &&
       textTarget === textFocusPointerTarget &&
       (textFocusPointerId === null || event.pointerId === textFocusPointerId);
+    const releaseDistance = Math.hypot(
+      event.clientX - textFocusPointerStartX,
+      event.clientY - textFocusPointerStartY
+    );
+    const wasTap = Math.max(textFocusPointerMaxDistance, releaseDistance) < mobileTapGestureThreshold;
 
-    textFocusClickTarget = isSameField ? textTarget : null;
+    textFocusClickTarget = isSameField && wasTap ? textTarget : null;
 
-    if (isSameField && shouldDelayNativeTextFocus(textTarget)) {
+    if (isSameField && wasTap && shouldDelayNativeTextFocus(textTarget)) {
       focusWithoutScrolling(textTarget);
     }
 
     textFocusPointerTarget = null;
     textFocusPointerId = null;
+    textFocusPointerMaxDistance = 0;
+  },
+  true
+);
+
+document.addEventListener(
+  "pointercancel",
+  (event) => {
+    if (textFocusPointerId !== null && event.pointerId !== textFocusPointerId) return;
+    textFocusPointerTarget = null;
+    textFocusPointerId = null;
+    textFocusClickTarget = null;
+    textFocusPointerMaxDistance = 0;
   },
   true
 );
@@ -1218,9 +1374,15 @@ list.addEventListener("scroll", () => {
 list.addEventListener(
   "wheel",
   (event) => {
+    cancelMobileDsmGlide();
     markMobileTaskDeckManualScroll();
+    const delta = normalizeWheelDeltaY(event);
+    if (applyDsmTimelineDelta(delta, { source: "wheel" })) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   },
-  { passive: true }
+  { passive: false, capture: true }
 );
 
 function normalizeWheelDeltaY(event) {
@@ -1274,6 +1436,7 @@ function createUiBugReportPayload(bugId, marker, options = {}) {
   const payload = {
     format: "choreganizer.ui-bug-report",
     version: 1,
+    appVersion,
     bugId,
     summary: options.summary || marker.summary || "",
     affiliation,
@@ -1284,6 +1447,7 @@ function createUiBugReportPayload(bugId, marker, options = {}) {
     capturedAt: new Date().toISOString(),
     viewport: createViewportDebugSummary(),
     focus: createActiveElementDebugSummary(),
+    notesCaret: options.notesCaret || pendingBugReportDraft?.notesCaret || createNotesCaretDebugSnapshot(),
     taskDeck: createTaskDeckGeometrySummary(),
     visibleTasks: createVisibleTaskGeometrySnapshot({ includeControls: true }),
     openMenus: createOpenMenuDebugSummary(),
@@ -1299,6 +1463,30 @@ function createUiBugReportPayload(bugId, marker, options = {}) {
       data: createTaskTabMenuDataSnapshot(focusedTaskId),
       rendered: createRenderedTaskTabMenuSnapshot(focusedTaskId),
       trace: tabMenuTraceEntries.slice(-tabMenuTraceLimit)
+    };
+  }
+  if (affiliation === "layout") {
+    const currentFrame = createSubjectLayoutDebugFrame("bug-report-current");
+    payload.layout = {
+      atShortcut: pendingBugReportDraft?.layoutAtShortcut || null,
+      current: currentFrame,
+      frames: [...layoutDebugHistory, currentFrame].filter(Boolean).slice(-layoutDebugHistoryLimit)
+    };
+  }
+  if (affiliation === "dsm") {
+    const currentModel = captureDsmFrame("bug-report-current", {
+      position: getStoredDsmTimelinePosition(),
+      physicalScrollTop: list?.scrollTop || 0,
+      rootedTaskId: "",
+      delta: 0
+    });
+    payload.dsm = {
+      phase: dsmPhase,
+      timelinePosition: getStoredDsmTimelinePosition(),
+      currentModel,
+      frames: [...dsmFrameHistory, currentModel].slice(-dsmFrameHistoryLimit),
+      structuralTransitions: dsmStructuralHistory.slice(-dsmStructuralHistoryLimit),
+      pendingModelRebase: pendingDsmModelRebase ? { ...pendingDsmModelRebase } : null
     };
   }
   if (affiliation === "cloud-sync") {
@@ -1329,6 +1517,35 @@ function setBugReportDialogStatus(message, type = "") {
   bugReportStatus.textContent = message;
   bugReportStatus.classList.toggle("success", type === "success");
   bugReportStatus.classList.toggle("error", type === "error");
+}
+
+function createBugReportCode(date = new Date()) {
+  const stamp = date.toISOString().replace(/[-:.TZ]/gu, "").slice(0, 14);
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0");
+  return `BUG-${stamp}-${suffix}`;
+}
+
+function openBugReportDialog() {
+  if (!bugReportDialog) return;
+  pendingBugReportDraft = {
+    bugId: createBugReportCode(),
+    notesCaret: createNotesCaretDebugSnapshot(),
+    layoutAtShortcut: recordSubjectLayoutDebugFrame("bug-report-shortcut")
+  };
+  bugReportCode.textContent = pendingBugReportDraft.bugId;
+  if (bugReportVersion) bugReportVersion.textContent = `Version ${appVersion}`;
+  bugReportAffiliation.value = readStoredBugReportAffiliation();
+  bugReportSummary.value = "";
+  setBugReportDialogStatus("");
+  bugReportDialog.hidden = false;
+  focusWithoutScrolling(bugReportSummary);
+}
+
+function closeBugReportDialog() {
+  if (!bugReportDialog) return;
+  bugReportDialog.hidden = true;
+  pendingBugReportDraft = null;
+  setBugReportDialogStatus("");
 }
 
 async function submitBugReportDialog() {
@@ -1453,6 +1670,119 @@ function createElementGeometrySummary(element) {
       clientHeight: Math.round(element.clientHeight || 0)
     }
   };
+}
+
+function createPreciseLayoutElementSummary(element) {
+  if (!(element instanceof HTMLElement)) return null;
+  const rect = element.getBoundingClientRect();
+  const styles = getComputedStyle(element);
+  const precise = (value) => Math.round(value * 1000) / 1000;
+  return {
+    tagName: element.tagName.toLowerCase(),
+    id: element.id || "",
+    classes: Array.from(element.classList || []),
+    connected: element.isConnected,
+    contentEditable: element.getAttribute("contenteditable") || "",
+    rect: {
+      left: precise(rect.left), top: precise(rect.top), right: precise(rect.right), bottom: precise(rect.bottom),
+      width: precise(rect.width), height: precise(rect.height)
+    },
+    offsets: {
+      top: element.offsetTop, left: element.offsetLeft,
+      width: element.offsetWidth, height: element.offsetHeight
+    },
+    scroll: {
+      left: precise(element.scrollLeft || 0), top: precise(element.scrollTop || 0),
+      width: precise(element.scrollWidth || 0), height: precise(element.scrollHeight || 0),
+      clientWidth: precise(element.clientWidth || 0), clientHeight: precise(element.clientHeight || 0)
+    },
+    computed: {
+      display: styles.display, position: styles.position, boxSizing: styles.boxSizing,
+      width: styles.width, height: styles.height, minWidth: styles.minWidth, minHeight: styles.minHeight,
+      maxWidth: styles.maxWidth, maxHeight: styles.maxHeight,
+      paddingTop: styles.paddingTop, paddingRight: styles.paddingRight,
+      paddingBottom: styles.paddingBottom, paddingLeft: styles.paddingLeft,
+      marginTop: styles.marginTop, marginRight: styles.marginRight,
+      marginBottom: styles.marginBottom, marginLeft: styles.marginLeft,
+      borderTopWidth: styles.borderTopWidth, borderRightWidth: styles.borderRightWidth,
+      borderBottomWidth: styles.borderBottomWidth, borderLeftWidth: styles.borderLeftWidth,
+      gridTemplateColumns: styles.gridTemplateColumns, gridTemplateRows: styles.gridTemplateRows,
+      gridColumn: styles.gridColumn, gridRow: styles.gridRow,
+      gap: styles.gap, rowGap: styles.rowGap, columnGap: styles.columnGap,
+      alignItems: styles.alignItems, alignSelf: styles.alignSelf,
+      justifyItems: styles.justifyItems, justifySelf: styles.justifySelf,
+      lineHeight: styles.lineHeight, fontSize: styles.fontSize,
+      overflowX: styles.overflowX, overflowY: styles.overflowY, transform: styles.transform
+    }
+  };
+}
+
+function createSubjectLayoutDebugFrame(source, taskId = "") {
+  if (!list) return null;
+  const editingItem = list.querySelector(".task-item:has(.task-title.title-editing)");
+  const focusedTaskId = appState.focusedElement?.type === "task" ? appState.focusedElement.taskId : "";
+  const resolvedTaskId = taskId || editingItem?.dataset.id || focusedTaskId;
+  const item = resolvedTaskId
+    ? list.querySelector(`.task-item[data-id="${CSS.escape(resolvedTaskId)}"]`)
+    : null;
+  const surface = item?.querySelector(":scope > .task-card-surface") || null;
+  const subjectRow = surface?.querySelector(":scope > .task-subject-row") || null;
+  const titleLine = subjectRow?.querySelector(":scope > .task-subject-line > .task-title-line") || null;
+  const tmhr = surface?.querySelector(":scope > .task-menu-region > .task-menu-tabs") || null;
+  const widgetSlot = tmhr?.querySelector(".task-menu-member-front > .task-menu-widget-slot") || null;
+  const rectOf = (element) => element instanceof HTMLElement ? element.getBoundingClientRect() : null;
+  const cardRect = rectOf(surface);
+  const rowRect = rectOf(subjectRow);
+  const tmhrRect = rectOf(tmhr);
+  const slotRect = rectOf(widgetSlot);
+  return {
+    index: ++layoutDebugFrameIndex,
+    source,
+    at: performance.now(),
+    capturedAt: new Date().toISOString(),
+    taskId: resolvedTaskId || "",
+    platform: isMobileCategoryRail() ? "mobile" : "desktop",
+    activeElement: createActiveElementDebugSummary(),
+    taskEditModeState: taskEditModeState ? { ...taskEditModeState } : null,
+    dsmTimelinePosition: getStoredDsmTimelinePosition(),
+    deckScrollTop: list.scrollTop,
+    elements: {
+      item: createPreciseLayoutElementSummary(item),
+      card: createPreciseLayoutElementSummary(surface),
+      subjectRow: createPreciseLayoutElementSummary(subjectRow),
+      checkboxHost: createPreciseLayoutElementSummary(subjectRow?.querySelector(":scope > .task-checkbox-host")),
+      checkboxVisual: createPreciseLayoutElementSummary(subjectRow?.querySelector(".task-check-visual")),
+      subjectLine: createPreciseLayoutElementSummary(subjectRow?.querySelector(":scope > .task-subject-line")),
+      titleLine: createPreciseLayoutElementSummary(titleLine),
+      subjectFlow: createPreciseLayoutElementSummary(titleLine?.querySelector(":scope > .task-subject-flow")),
+      title: createPreciseLayoutElementSummary(titleLine?.querySelector(".task-title")),
+      saveButton: createPreciseLayoutElementSummary(titleLine?.querySelector(".task-title-edit-save")),
+      rightControls: createPreciseLayoutElementSummary(subjectRow?.querySelector(":scope > .task-right-controls")),
+      menuRegion: createPreciseLayoutElementSummary(surface?.querySelector(":scope > .task-menu-region")),
+      tmhr: createPreciseLayoutElementSummary(tmhr),
+      activeTmh: createPreciseLayoutElementSummary(tmhr?.querySelector(".task-menu-header-front, .task-menu-header-datetime, .task-menu-header-tag")),
+      widgetSlot: createPreciseLayoutElementSummary(widgetSlot)
+    },
+    relationships: {
+      cardToSubjectTop: cardRect && rowRect ? rowRect.top - cardRect.top : null,
+      subjectHeight: rowRect?.height ?? null,
+      subjectBottomToTmhrTop: rowRect && tmhrRect ? tmhrRect.top - rowRect.bottom : null,
+      cardTopToTmhrTop: cardRect && tmhrRect ? tmhrRect.top - cardRect.top : null,
+      tmhrHeight: tmhrRect?.height ?? null,
+      tmhrTopToWidgetTop: tmhrRect && slotRect ? slotRect.top - tmhrRect.top : null,
+      subjectBottomToWidgetTop: rowRect && slotRect ? slotRect.top - rowRect.bottom : null
+    }
+  };
+}
+
+function recordSubjectLayoutDebugFrame(source, taskId = "") {
+  const frame = createSubjectLayoutDebugFrame(source, taskId);
+  if (!frame) return null;
+  layoutDebugHistory.push(frame);
+  if (layoutDebugHistory.length > layoutDebugHistoryLimit) {
+    layoutDebugHistory.splice(0, layoutDebugHistory.length - layoutDebugHistoryLimit);
+  }
+  return frame;
 }
 
 function createTaskDeckGeometrySummary() {
@@ -1680,6 +2010,88 @@ function createActiveElementDebugSummary() {
   };
 }
 
+function createNotesCaretDebugSnapshot() {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  const container = range.startContainer instanceof Element
+    ? range.startContainer
+    : range.startContainer?.parentElement;
+  const notes = getDsmNotesNavigationSurface(container);
+  if (!(notes instanceof HTMLElement)) return null;
+
+  const taskItem = notes.closest(".task-item");
+  const widgetSlot = notes.closest(".task-menu-widget-slot");
+  const caretRect = getCollapsedRangeViewportRect(range);
+  const notesRect = notes.getBoundingClientRect();
+  return {
+    coordinateSpace: "layout-viewport",
+    taskId: taskItem?.dataset.id || "",
+    noteSectionId: notes.closest("[data-note-section-id]")?.dataset.noteSectionId || "",
+    editable: notes.matches("[contenteditable='true'], [contenteditable='plaintext-only']"),
+    selectionCollapsed: selection.isCollapsed,
+    caret: caretRect ? createRoundedRectSummary(caretRect) : null,
+    notesElement: createRoundedRectSummary(notesRect),
+    notesScroll: createRoundedScrollSummary(notes),
+    widgetScrollTop: widgetSlot?.scrollTop || 0,
+    widgetClientHeight: widgetSlot?.clientHeight || 0,
+    widgetScrollHeight: widgetSlot?.scrollHeight || 0
+  };
+}
+
+function createRoundedScrollSummary(element) {
+  const round = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
+  const styles = getComputedStyle(element);
+  return {
+    left: round(element.scrollLeft),
+    top: round(element.scrollTop),
+    width: round(element.scrollWidth),
+    height: round(element.scrollHeight),
+    clientWidth: round(element.clientWidth),
+    clientHeight: round(element.clientHeight),
+    overflowX: styles.overflowX,
+    overflowY: styles.overflowY
+  };
+}
+
+function getCollapsedRangeViewportRect(sourceRange) {
+  const directRects = [...sourceRange.getClientRects()];
+  const directRect = directRects.find((rect) => rect.height > 0) || sourceRange.getBoundingClientRect();
+  if (directRect?.height > 0) return directRect;
+
+  const container = sourceRange.startContainer;
+  const offset = sourceRange.startOffset;
+  if (container?.nodeType === Node.TEXT_NODE && container.textContent?.length) {
+    const probe = sourceRange.cloneRange();
+    if (offset < container.textContent.length) {
+      probe.setEnd(container, offset + 1);
+      const rect = [...probe.getClientRects()].find((candidate) => candidate.height > 0);
+      if (rect) return { left: rect.left, right: rect.left, top: rect.top, bottom: rect.bottom, width: 0, height: rect.height };
+    }
+    if (offset > 0) {
+      probe.setStart(container, offset - 1);
+      const rects = [...probe.getClientRects()];
+      const rect = [...rects].reverse().find((candidate) => candidate.height > 0);
+      if (rect) return { left: rect.right, right: rect.right, top: rect.top, bottom: rect.bottom, width: 0, height: rect.height };
+    }
+  }
+  return null;
+}
+
+function createRoundedRectSummary(rect) {
+  const round = (value) => Math.round((Number(value) || 0) * 100) / 100;
+  return {
+    x: round(rect.x ?? rect.left),
+    y: round(rect.y ?? rect.top),
+    left: round(rect.left),
+    top: round(rect.top),
+    right: round(rect.right),
+    bottom: round(rect.bottom),
+    width: round(rect.width),
+    height: round(rect.height)
+  };
+}
+
 function isLikelyTrackpadScroll(event) {
   if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return false;
   if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return false;
@@ -1854,6 +2266,11 @@ document.addEventListener("keydown", (event) => {
   temporaryNewTaskEnterKeyDown = true;
   setTemporaryNewTaskEnterMode(invertNewTaskEnterMode(), { animate: true });
 }, true);
+
+document.addEventListener("selectionchange", () => {
+  if (!activeInlineCommandPalette) return;
+  refreshInlineCommandPalette();
+});
 
 document.addEventListener("keyup", (event) => {
   if (event.key === "Control" && temporaryNewTaskEnterKeyDown) {
@@ -2098,6 +2515,10 @@ function attachNewTaskEnterWheel(button) {
     dismissAfterPointerSettle: true,
     mobileTapPins: false,
     autoDismissDelay: 0,
+    canManipulate: () => {
+      const input = button.closest("[data-task-form], .subtask-form")?.querySelector("input:not(:disabled)");
+      return input === document.activeElement;
+    },
     getIndex: () => getEffectiveNewTaskEnterMode() === "stayInput" ? 0 : 1,
     setIndex: (index) => setNewTaskEnterMode(index === 0 ? "stayInput" : "focusTask"),
     onDragEnd: () => suppressIndexedWheelButtonClick(button),
@@ -2574,6 +2995,10 @@ globalMenu?.addEventListener("click", (event) => {
   toggleGlobalSubContextMenu(trigger);
 });
 
+globalMenu?.addEventListener("pointerdown", (event) => {
+  if (isMobileCategoryRail() && event.target.closest("button")) event.preventDefault();
+});
+
 sidebarCollapse.addEventListener("click", () => {
   if (isMobileCategoryRail()) {
     setMobileCategoryAddPull(false);
@@ -2631,6 +3056,7 @@ globalMenuSettings?.addEventListener("click", (event) => {
 });
 
 globalMenu?.addEventListener("pointerover", (event) => {
+  if (isMobileCategoryRail() || event.pointerType === "touch") return;
   const trigger = event.target.closest("[data-global-context-submenu]");
   if (trigger) openGlobalSubContextMenu(trigger);
   else if (event.target.closest("[data-global-context-action], #global-menu-find, #global-menu-hotkeys")) {
@@ -2705,18 +3131,6 @@ categoryNewTaskPositionToggle?.addEventListener("change", () => {
   const category = getActiveCategory();
   if (!category) return;
   category.newTaskPosition = categoryNewTaskPositionToggle.checked ? "end" : "beginning";
-  touchCategory(category);
-  saveAndRender();
-});
-
-categoryTitlePullEnabledToggle?.addEventListener("change", () => {
-  if (isReservedCategoryActive()) return;
-  const category = getActiveCategory();
-  if (!category) return;
-  category.titlePullEnabled = categoryTitlePullEnabledToggle.checked;
-  if (!category.titlePullEnabled) {
-    setMobileCategoryTitlePull(0);
-  }
   touchCategory(category);
   saveAndRender();
 });
@@ -2847,9 +3261,20 @@ categoryColorMenu?.addEventListener("click", (event) => {
 list.addEventListener(
   "pointerdown",
   (event) => {
+    if (isMobileCategoryRail() && getMobileDeckDeferredActivationTarget(event.target)) {
+      event.preventDefault();
+    }
     const mobileCameraControl = event.target.closest(
       ".mobile-task-nest-toggle, .mobile-task-card-toggle, .task-context-toggle"
     );
+    if (mobileCameraControl?.matches(".task-context-toggle")) {
+      const activeContentField = document.activeElement?.matches?.("[data-action='notes'], .task-title.title-editing")
+        ? document.activeElement
+        : null;
+      if (activeContentField?.closest(".task-item") === mobileCameraControl.closest(".task-item")) {
+        event.preventDefault();
+      }
+    }
     if (mobileCameraControl && isMobileCategoryRail()) {
       event.preventDefault();
       if (mobileCameraControl.matches(".task-context-toggle")) {
@@ -2926,7 +3351,7 @@ list.addEventListener("click", (event) => {
   const wasTaskFocused = getFocusedTaskId() === taskId;
   const actionTarget = event.target.closest("[data-action]");
   const action = actionTarget?.dataset.action;
-  const isStructuralTaskToggle = action === "toggle-task-children" || action === "toggle-notes";
+  const isStructuralTaskToggle = action === "toggle-task-children" || action === "toggle-notes" || action === "task-card-state";
   if (event.target.closest(".task-title")) {
     retractInlineTagRow(taskItem);
   }
@@ -2970,6 +3395,12 @@ list.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
     toggleTaskNotes(category, taskId, actionTarget);
+    return;
+  }
+
+  if (action === "task-card-state") {
+    event.preventDefault();
+    event.stopPropagation();
     return;
   }
 
@@ -3134,8 +3565,46 @@ document.addEventListener("pointerdown", (event) => {
   closeContextMenusOutsideFocus(event.target);
 }, true);
 
+document.addEventListener("input", (event) => {
+  const field = getInlineCommandEditingField(event.target);
+  if (!field) return;
+  if (activeInlineCommandPalette?.field === field) {
+    refreshInlineCommandPalette();
+    return;
+  }
+  const selection = getContentFieldSelection(field);
+  const content = getContentFieldValue(field);
+  if (selection.start === selection.end && selection.end > 0 && content[selection.end - 1] === "/") {
+    openInlineCommandPalette(field, selection.end - 1);
+  }
+}, true);
+
+document.addEventListener("selectionchange", () => {
+  if (activeInlineCommandPalette) refreshInlineCommandPalette();
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (!activeInlineCommandPalette) return;
+  if (activeInlineCommandPalette.menu.contains(event.target) || activeInlineCommandPalette.field.contains(event.target)) return;
+  closeInlineCommandPalette();
+}, true);
+
+document.addEventListener("click", (event) => {
+  const spawn = event.target.closest?.("[data-location-shortcut-address]");
+  if (!spawn) return;
+  event.preventDefault();
+  event.stopPropagation();
+  spawnTaskLocationShortcut(
+    spawn.dataset.locationShortcutName || "Task shortcut",
+    spawn.dataset.locationShortcutAddress || ""
+  );
+}, true);
+
 document.addEventListener("focusin", (event) => {
   closeContextMenusOutsideFocus(event.target);
+  if (activeInlineCommandPalette && event.target !== activeInlineCommandPalette.field) {
+    closeInlineCommandPalette({ restoreSelection: false });
+  }
 }, true);
 
 list.addEventListener("dblclick", (event) => {
@@ -3229,6 +3698,18 @@ list.addEventListener(
 );
 
 list.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.inlineCommandPaletteHandled) return;
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    event.key.toLowerCase() === "k" &&
+    event.target.matches("[data-action='notes'], .task-title.title-editing")
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    insertContentLink(event.target);
+    return;
+  }
   if (!event.target.matches("[data-action='notes']")) return;
   if (event.key !== "Escape") return;
 
@@ -4086,6 +4567,7 @@ function removeCloudExcludedState(state) {
   delete state.newTaskEnterMode;
   delete state.nestDateTimeMemory;
   delete state.localBugReports;
+  delete state.dsmTimelinePositions;
   delete state.localFeatureManifestSeedVersion;
   return state;
 }
@@ -4143,6 +4625,7 @@ function captureLocalViewState(state) {
     newTaskEnterMode: newTaskEnterModes.includes(state.newTaskEnterMode) ? state.newTaskEnterMode : "focusTask",
     nestDateTimeMemory: normalizeNestDateTimeMemory(state.nestDateTimeMemory, state.categories),
     localBugReports: normalizeLocalBugReports(state.localBugReports),
+    dsmTimelinePositions: normalizeDsmTimelinePositions(state.dsmTimelinePositions, state.categories),
     activeCategoryId: state.activeCategoryId,
     taskViews: new Map()
   };
@@ -4208,6 +4691,7 @@ function restoreLocalViewState(state, viewState) {
     : "focusTask";
   state.nestDateTimeMemory = normalizeNestDateTimeMemory(viewState.nestDateTimeMemory, state.categories);
   state.localBugReports = normalizeLocalBugReports(viewState.localBugReports);
+  state.dsmTimelinePositions = normalizeDsmTimelinePositions(viewState.dsmTimelinePositions, state.categories);
 
   const activeCategoryExists =
     viewState.activeCategoryId === dueCategoryId ||
@@ -4798,6 +5282,7 @@ function renderTasks() {
   } else {
     scheduleMobileTaskCamera(getFocusedTaskId(), cameraBehavior);
   }
+  applyMaximizedTaskDomState();
   scheduleTaskWidgetFrameBounds();
 }
 
@@ -4810,30 +5295,548 @@ function scheduleTaskWidgetFrameBounds() {
 }
 
 function updateTaskWidgetFrameBounds() {
-  if (!list) return;
+  if (!list || isReservedCategoryActive()) return;
+  if (isTaskMaximized()) {
+    applyMaximizedTaskDomState();
+    return;
+  }
   const listRect = list.getBoundingClientRect();
-  const deckTop = getTaskDeckRevealTop(listRect);
+  const deckTop = isMobileCategoryRail() ? getDsmMobileRootThreshold(listRect) : getTaskDeckRevealTop(listRect);
   const deckBottom = Math.min(listRect.bottom, getVisualViewportBottom());
   const deckHeight = Math.max(0, deckBottom - deckTop);
   if (deckHeight <= 0) return;
-
-  list.querySelectorAll(".task-item.task-open > .task-card-surface").forEach((surface) => {
-    const slot = surface.querySelector(":scope .task-tab-menu-member.task-menu-member-front .task-menu-widget-slot");
-    if (!(slot instanceof HTMLElement)) return;
-    const stack = slot.closest(".task-menu-folder-stack");
-    if (stack instanceof HTMLElement) {
-      stack.style.setProperty("--task-menu-widget-rule-top", `${slot.offsetTop}px`);
+  buildDsmPhaseOneProjection(deckTop, deckBottom);
+  const rebasedPosition = resolvePendingDsmModelRebase();
+  const retainCaretLayoutFrame = Boolean(activeDsmCaretNavigation);
+  projectDsmPhaseOne(
+    rebasedPosition ?? getStoredDsmTimelinePosition(),
+    {
+      source: rebasedPosition === null
+        ? (retainCaretLayoutFrame ? "caret-navigation-layout" : "layout")
+        : "model-rebase",
+      record: retainCaretLayoutFrame,
+      persist: false
     }
-    const slotRect = slot.getBoundingClientRect();
-    const taskOwnedRect = getTaskOwnedBufferRect(surface, surface.closest(".task-item"));
-    const taskOwnedHeight = Math.max(0, taskOwnedRect.bottom - taskOwnedRect.top);
-    const nonWidgetHeight = Math.max(0, taskOwnedHeight - slotRect.height);
-    const minWidgetHeight = getTaskWidgetFrameMinHeight(slot);
-    const maxWidgetHeight = Math.max(minWidgetHeight, Math.floor(deckHeight - nonWidgetHeight));
-    setTaskWidgetFrameMaxHeight(slot, maxWidgetHeight);
-  });
+  );
   updateTaskWidgetThresholdDebugSignals(deckTop, deckBottom);
 }
+
+function getDsmMobileRootThreshold(listRect = list?.getBoundingClientRect()) {
+  if (!listRect || !isMobileCategoryRail() || !mobilePullHeader) return listRect?.top || 0;
+  return listRect.top + (mobilePullHeader.offsetHeight || 0);
+}
+
+function updateTaskWidgetThresholdDebugSignals(deckTop, deckBottom) {
+  if (!list) return;
+  const listTop = list.getBoundingClientRect().top;
+  list.style.setProperty("--dsm-top-threshold", `${Math.max(0, deckTop - listTop)}px`);
+  list.style.setProperty("--dsm-bottom-threshold", `${Math.max(0, deckBottom - listTop)}px`);
+}
+
+function getDsmTaskItems() {
+  return [...getRootTaskListElement().querySelectorAll(".task-item:not(.archived)")]
+    .filter((element) => element.getClientRects().length > 0);
+}
+
+function getStoredDsmTimelinePosition(categoryId = appState.activeCategoryId) {
+  return Math.max(0, Number(appState.dsmTimelinePositions?.[categoryId]) || 0);
+}
+
+function rebaseTopRootedTaskForStructuralChange(taskId) {
+  if (!taskId || isReservedCategoryActive()) {
+    recordDsmStructuralEvent("rebase-rejected", taskId, { reason: !taskId ? "missing-task-id" : "reserved-category" });
+    return false;
+  }
+  if (!dsmProjection || dsmProjection.categoryId !== appState.activeCategoryId) {
+    updateTaskWidgetFrameBounds();
+  }
+  const model = dsmProjection;
+  const task = model?.tasks.find((candidate) => candidate.id === taskId);
+  if (!task) {
+    recordDsmStructuralEvent("rebase-rejected", taskId, { reason: "task-not-in-projection" });
+    return false;
+  }
+
+  const position = getStoredDsmTimelinePosition(model.categoryId);
+  const rootedStart = task.timelineStart;
+  const rootedEnd = task.travelStart;
+  if (position < rootedStart - 0.5 || position > rootedEnd + 0.5) {
+    recordDsmStructuralEvent("rebase-rejected", taskId, {
+      reason: "task-not-top-rooted",
+      position,
+      rootedStart,
+      rootedEnd
+    });
+    return false;
+  }
+
+  cancelDsmNavigationAnimation();
+  cancelMobileDsmGlide();
+  const slot = task.slot;
+  if (slot) saveTaskWidgetFrameScrollPosition(slot);
+  pendingDsmModelRebase = {
+    categoryId: model.categoryId,
+    taskId
+  };
+  appState.dsmTimelinePositions ||= {};
+  appState.dsmTimelinePositions[model.categoryId] = rootedStart;
+  recordDsmStructuralEvent("rebase-accepted", taskId, {
+    previousPosition: position,
+    rebasedPosition: rootedStart,
+    rootedEnd,
+    savedWidgetScrollTop: slot?.scrollTop || 0,
+    savedWidgetKind: slot ? getTaskWidgetFrameKind(slot) : ""
+  });
+  return true;
+}
+
+function resolvePendingDsmModelRebase() {
+  const pending = pendingDsmModelRebase;
+  if (!pending) return null;
+  pendingDsmModelRebase = null;
+  if (!dsmProjection || pending.categoryId !== dsmProjection.categoryId) return null;
+
+  const task = dsmProjection.tasks.find((candidate) => candidate.id === pending.taskId);
+  if (!task) return null;
+  if (!task.slot || task.widgetScrollDistance <= 0) return task.timelineStart;
+
+  const kind = getTaskWidgetFrameKind(task.slot);
+  const key = getTaskWidgetFrameScrollKey(task.id, kind);
+  const contextScrollTop = Math.max(0, Number(taskWidgetFrameScrollPositions.get(key)) || 0);
+  return task.timelineStart + Math.min(task.widgetScrollDistance, contextScrollTop);
+}
+
+function buildDsmPhaseOneProjection(deckTop, deckBottom) {
+  const deckHeight = Math.max(0, deckBottom - deckTop);
+  const tasks = [];
+  let timelineStart = 0;
+  const items = getDsmTaskItems();
+  const measurements = [];
+
+  items.forEach((item) => {
+    const surface = item.querySelector(":scope > .task-card-surface");
+    const slot = item.classList.contains("task-open")
+      ? surface?.querySelector(":scope .task-tab-menu-member.task-menu-member-front .task-menu-widget-slot")
+      : null;
+    let min = 0;
+    let max = 0;
+    let contentHeight = 0;
+    let widgetScrollDistance = 0;
+    if (slot instanceof HTMLElement) {
+      const stack = slot.closest(".task-menu-folder-stack");
+      if (stack instanceof HTMLElement) stack.style.setProperty("--task-menu-widget-rule-top", `${slot.offsetTop}px`);
+      const currentHeight = slot.getBoundingClientRect().height;
+      const itemHeight = item.getBoundingClientRect().height;
+      const surfaceHeight = surface?.getBoundingClientRect().height || itemHeight;
+      const itemStyles = getComputedStyle(item);
+      const mobileOwnedHalfGaps = isMobileCategoryRail()
+        ? (Number.parseFloat(itemStyles.paddingTop) || 0) + (Number.parseFloat(itemStyles.paddingBottom) || 0)
+        : 0;
+      const measuredShellHeight = isMobileCategoryRail()
+        ? surfaceHeight + mobileOwnedHalfGaps
+        : itemHeight;
+      const nonWidgetHeight = Math.max(0, measuredShellHeight - currentHeight);
+      min = getTaskWidgetFrameMinHeight(slot);
+      contentHeight = Math.max(min, Math.ceil(slot.scrollHeight || currentHeight));
+      max = Math.max(min, Math.min(contentHeight, Math.floor(deckHeight - nonWidgetHeight)));
+      widgetScrollDistance = Math.max(0, contentHeight - max);
+      setDsmWidgetFrameHeight(slot, max, min, max);
+    }
+
+    measurements.push({
+      id: item.dataset.id || "",
+      item,
+      surface,
+      slot: slot instanceof HTMLElement ? slot : null,
+      min,
+      max,
+      contentHeight,
+      widgetScrollDistance
+    });
+  });
+
+  const itemTops = measurements.map(({ item }) => item.getBoundingClientRect().top);
+  measurements.forEach((measurement, index) => {
+    const { id, item, surface, slot, min, max, contentHeight, widgetScrollDistance } = measurement;
+    const styles = getComputedStyle(item);
+    const ownHalfGaps = (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0);
+    const ownSurfaceHeight = surface?.getBoundingClientRect().height || 0;
+    const nextTop = itemTops[index + 1];
+    const maxOwnedHeight = Math.max(
+      1,
+      Number.isFinite(nextTop)
+        ? nextTop - itemTops[index]
+        : ownSurfaceHeight + ownHalfGaps
+    );
+    const collapseDistance = Math.max(0, max - min);
+    const minOwnedHeight = Math.max(1, maxOwnedHeight - collapseDistance);
+    tasks.push({
+      id,
+      item,
+      surface,
+      slot,
+      min,
+      max,
+      contentHeight,
+      widgetScrollDistance,
+      minOwnedHeight,
+      maxOwnedHeight,
+      collapseDistance,
+      timelineStart,
+      collapseStart: timelineStart + widgetScrollDistance,
+      travelStart: timelineStart + widgetScrollDistance + collapseDistance
+    });
+    timelineStart += widgetScrollDistance + collapseDistance + minOwnedHeight;
+  });
+
+  const frameItems = getRootTaskListElement();
+  frameItems.style.setProperty("--dsm-bottom-runway", `${Math.ceil(deckHeight)}px`);
+  dsmProjection = {
+    phase: dsmPhase,
+    categoryId: appState.activeCategoryId,
+    deckTop,
+    deckBottom,
+    deckHeight,
+    maxPosition: tasks.length ? tasks.at(-1).travelStart : 0,
+    tasks
+  };
+}
+
+function setDsmWidgetFrameHeight(slot, height, min, max) {
+  if (!(slot instanceof HTMLElement)) return;
+  const roundedHeight = Math.max(min, Math.min(max, height));
+  suppressTaskWidgetFrameScrollSave = true;
+  slot.style.setProperty("--task-menu-widget-frame-max-height", `${roundedHeight}px`);
+  slot.dataset.widgetFrameHeight = String(roundedHeight);
+  slot.dataset.widgetFrameMinHeight = String(min);
+  slot.dataset.widgetFrameMaxHeight = String(max);
+  slot.dataset.widgetFrameHeightKey = getTaskWidgetFrameHeightKey(slot);
+  const maxTop = Math.max(0, slot.scrollHeight - roundedHeight);
+  slot.scrollTop = Math.max(0, Math.min(maxTop, slot.scrollTop));
+  suppressTaskWidgetFrameScrollSave = false;
+}
+
+function projectDsmPhaseOne(position, options = {}) {
+  if (isTaskMaximized()) return null;
+  const model = dsmProjection;
+  if (!model || model.categoryId !== appState.activeCategoryId) return null;
+  const nextPosition = Math.max(0, Math.min(model.maxPosition, Number(position) || 0));
+  let physicalScrollTop = 0;
+  let rootedTaskId = "";
+
+  model.tasks.forEach((task) => {
+    const widgetScrollProgress = Math.max(0, Math.min(task.widgetScrollDistance, nextPosition - task.timelineStart));
+    const collapseProgress = Math.max(0, Math.min(task.collapseDistance, nextPosition - task.collapseStart));
+    const travelProgress = Math.max(0, Math.min(task.minOwnedHeight, nextPosition - task.travelStart));
+    const height = task.max - collapseProgress;
+    const widgetScrollTop = collapseProgress > 0
+      ? Math.max(0, task.contentHeight - height)
+      : widgetScrollProgress;
+    if (task.slot) {
+      setDsmWidgetFrameHeight(task.slot, height, task.min, task.max);
+      suppressTaskWidgetFrameScrollSave = true;
+      task.slot.scrollTop = widgetScrollTop;
+      suppressTaskWidgetFrameScrollSave = false;
+    }
+    physicalScrollTop += travelProgress;
+    if (task.collapseDistance > 0 && collapseProgress > 0 && collapseProgress < task.collapseDistance) {
+      rootedTaskId = task.id;
+    }
+  });
+
+  const physicalTopInset = getDsmPhysicalTopInset();
+  const renderedScrollTop = physicalTopInset + physicalScrollTop;
+  suppressDsmPhysicalScroll = true;
+  list.scrollTop = renderedScrollTop;
+  mobileTaskDeckLastScrollTop = renderedScrollTop;
+  suppressDsmPhysicalScroll = false;
+  appState.dsmTimelinePositions ||= {};
+  appState.dsmTimelinePositions[model.categoryId] = nextPosition;
+  if (options.persist !== false) scheduleDsmPositionSave();
+  const indentAlignmentTaskId = resolveMobileIndentAlignmentTaskId(nextPosition);
+  updateMobileIndentHorizontalAlignment(nextPosition);
+
+  const frame = captureDsmFrame(options.source || "projection", {
+    requestedPosition: Number(position) || 0,
+    position: nextPosition,
+    physicalScrollTop: renderedScrollTop,
+    rootedTaskId,
+    indentAlignmentTaskId,
+    indentAlignmentSource: mobileIndentFocusPriorityTaskId ? "focused-in-stage" : "top-root",
+    indentFocusPriorityTaskId: mobileIndentFocusPriorityTaskId,
+    delta: Number(options.delta) || 0
+  });
+  if (options.record !== false) {
+    dsmFrameHistory.push(frame);
+    if (dsmFrameHistory.length > dsmFrameHistoryLimit) dsmFrameHistory.splice(0, dsmFrameHistory.length - dsmFrameHistoryLimit);
+  }
+  return frame;
+}
+
+function getDsmPhysicalTopInset() {
+  return 0;
+}
+
+function applyDsmTimelineDelta(delta, options = {}) {
+  if (!Number.isFinite(delta) || Math.abs(delta) < 0.01 || isReservedCategoryActive()) return false;
+  if (isTaskMaximized()) return applyMaximizedTaskScrollDelta(delta);
+  cancelDsmNavigationAnimation();
+  if (!dsmProjection) updateTaskWidgetFrameBounds();
+  const previousPosition = getStoredDsmTimelinePosition();
+  const frame = projectDsmPhaseOne(previousPosition + delta, {
+    source: options.source || "scroll",
+    delta
+  });
+  return Boolean(frame && frame.position !== previousPosition);
+}
+
+function cancelDsmNavigationAnimation() {
+  dsmNavigationAnimationToken += 1;
+  if (dsmNavigationAnimationFrame !== null) {
+    window.cancelAnimationFrame(dsmNavigationAnimationFrame);
+    dsmNavigationAnimationFrame = null;
+  }
+}
+
+function animateDsmTimelineTo(targetPosition, options = {}) {
+  if (isTaskMaximized()) return false;
+  if (!dsmProjection) return false;
+  cancelDsmNavigationAnimation();
+  const token = dsmNavigationAnimationToken;
+  const startPosition = getStoredDsmTimelinePosition();
+  const endPosition = Math.max(0, Math.min(dsmProjection.maxPosition, targetPosition));
+  const distance = endPosition - startPosition;
+  if (Math.abs(distance) < 0.5) {
+    projectDsmPhaseOne(endPosition, { source: options.source || "navigation" });
+    return true;
+  }
+  const duration = Math.max(130, Math.min(230, 130 + Math.abs(distance) * 0.08));
+  const startedAt = performance.now();
+  const step = (now) => {
+    if (token !== dsmNavigationAnimationToken) return;
+    const progress = Math.max(0, Math.min(1, (now - startedAt) / duration));
+    const eased = 1 - Math.pow(1 - progress, 3);
+    projectDsmPhaseOne(startPosition + distance * eased, {
+      source: options.source || "navigation-animation",
+      delta: distance,
+      persist: progress >= 1
+    });
+    if (progress < 1) {
+      dsmNavigationAnimationFrame = window.requestAnimationFrame(step);
+    } else {
+      dsmNavigationAnimationFrame = null;
+    }
+  };
+  dsmNavigationAnimationFrame = window.requestAnimationFrame(step);
+  return true;
+}
+
+function scheduleDsmPositionSave() {
+  if (dsmPositionSaveTimer !== null) window.clearTimeout(dsmPositionSaveTimer);
+  dsmPositionSaveTimer = window.setTimeout(() => {
+    dsmPositionSaveTimer = null;
+    saveViewState();
+  }, 120);
+}
+
+function captureDsmFrame(source, transaction) {
+  const model = dsmProjection;
+  return {
+    kind: "dsm-frame",
+    phase: dsmPhase,
+    index: ++dsmTickIndex,
+    at: new Date().toISOString(),
+    source,
+    transaction,
+    notesCaret: createNotesCaretDebugSnapshot(),
+    deck: {
+      timelinePosition: transaction.position,
+      maxTimelinePosition: model?.maxPosition || 0,
+      scrollTop: list?.scrollTop || 0,
+      top: model?.deckTop || 0,
+      bottom: model?.deckBottom || 0
+    },
+    tasks: (model?.tasks || []).map((task) => {
+      const itemRect = task.item.getBoundingClientRect();
+      const slotRect = task.slot?.getBoundingClientRect();
+      return {
+        id: task.id,
+        open: task.item.classList.contains("task-open"),
+        ownedTop: Math.round(itemRect.top),
+        ownedBottom: Math.round(itemRect.bottom),
+        topDelta: Math.round(itemRect.top - model.deckTop),
+        bottomDelta: Math.round(itemRect.bottom - model.deckBottom),
+        widgetHeight: slotRect ? Math.round(slotRect.height) : 0,
+        min: task.min,
+        max: task.max,
+        contentHeight: task.contentHeight,
+        widgetScrollDistance: task.widgetScrollDistance,
+        timelineStart: task.timelineStart,
+        collapseStart: task.collapseStart,
+        travelStart: task.travelStart,
+        widgetScrollTop: task.slot?.scrollTop || 0
+      };
+    })
+  };
+}
+
+function recordDsmCaretNavigationFrame(source, navigation) {
+  if (!dsmProjection || dsmProjection.categoryId !== appState.activeCategoryId) {
+    updateTaskWidgetFrameBounds();
+  }
+  const position = getStoredDsmTimelinePosition();
+  const frame = captureDsmFrame(source, {
+    requestedPosition: position,
+    position,
+    physicalScrollTop: list?.scrollTop || 0,
+    rootedTaskId: "",
+    delta: 0,
+    navigation
+  });
+  dsmFrameHistory.push(frame);
+  if (dsmFrameHistory.length > dsmFrameHistoryLimit) {
+    dsmFrameHistory.splice(0, dsmFrameHistory.length - dsmFrameHistoryLimit);
+  }
+}
+
+function getDsmProjectedWidgetScrollTop(task, position = getStoredDsmTimelinePosition()) {
+  if (!task?.slot) return 0;
+  const widgetScrollProgress = Math.max(0, Math.min(task.widgetScrollDistance, position - task.timelineStart));
+  const collapseProgress = Math.max(0, Math.min(task.collapseDistance, position - task.collapseStart));
+  const height = task.max - collapseProgress;
+  return collapseProgress > 0
+    ? Math.max(0, task.contentHeight - height)
+    : widgetScrollProgress;
+}
+
+function reconcileDsmCaretWidgetScroll(slot) {
+  if (!activeDsmCaretNavigation || suppressTaskWidgetFrameScrollSave) return false;
+  if (!(slot instanceof HTMLElement) || !dsmProjection) return false;
+  const taskId = slot.closest(".task-item")?.dataset.id || "";
+  if (!taskId || taskId !== activeDsmCaretNavigation.taskId) return false;
+  const task = dsmProjection.tasks.find((candidate) => candidate.id === taskId);
+  if (!task?.slot || task.slot !== slot || task.widgetScrollDistance <= 0) return false;
+
+  const currentPosition = getStoredDsmTimelinePosition(dsmProjection.categoryId);
+  const expectedScrollTop = getDsmProjectedWidgetScrollTop(task, currentPosition);
+  const actualScrollTop = Math.max(0, Number(slot.scrollTop) || 0);
+  if (Math.abs(actualScrollTop - expectedScrollTop) < 0.5) return false;
+
+  const reconciledWidgetScrollTop = Math.min(task.widgetScrollDistance, actualScrollTop);
+  const targetPosition = task.timelineStart + reconciledWidgetScrollTop;
+  projectDsmPhaseOne(targetPosition, {
+    source: "caret-navigation-scroll-reconcile",
+    delta: targetPosition - currentPosition,
+    persist: true
+  });
+  saveTaskWidgetFrameScrollPosition(slot);
+  return true;
+}
+
+function handleDsmCaretNavigationKeyDown(event) {
+  if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+  const notes = getDsmNotesNavigationSurface(event.target);
+  if (!notes) return;
+  activeDsmCaretNavigation = {
+    key: event.key,
+    taskId: notes.closest(".task-item")?.dataset.id || "",
+    startedAt: performance.now()
+  };
+  recordDsmCaretNavigationFrame("caret-navigation-keypress", createDsmCaretNavigationKeySummary(event));
+}
+
+function handleDsmCaretNavigationKeyUp(event) {
+  if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+  const notes = getDsmNotesNavigationSurface(event.target);
+  if (!notes && activeDsmCaretNavigation?.key !== event.key) return;
+  recordDsmCaretNavigationFrame("caret-navigation-keyrelease", createDsmCaretNavigationKeySummary(event));
+  const completedNavigation = activeDsmCaretNavigation;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (activeDsmCaretNavigation === completedNavigation) activeDsmCaretNavigation = null;
+    });
+  });
+}
+
+function createDsmCaretNavigationKeySummary(event) {
+  return {
+    key: event.key,
+    repeat: event.repeat,
+    altKey: event.altKey,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+    shiftKey: event.shiftKey
+  };
+}
+
+function getDsmNotesNavigationSurface(target) {
+  const targetElement = target instanceof Element ? target : target?.parentElement;
+  const direct = targetElement?.closest?.("[data-action='notes'], .task-content-render, .content-editor");
+  if (direct) {
+    return direct.matches(".content-editor")
+      ? direct.querySelector("[data-action='notes'], .task-content-render") || direct
+      : direct;
+  }
+  const selection = window.getSelection();
+  const selectionElement = selection?.anchorNode instanceof Element
+    ? selection.anchorNode
+    : selection?.anchorNode?.parentElement;
+  return selectionElement?.closest?.("[data-action='notes'], .task-content-render, .content-editor") || null;
+}
+
+function recordDsmStructuralEvent(stage, taskId = "", details = {}) {
+  const item = taskId
+    ? list?.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`)
+    : null;
+  const subjectRow = item?.querySelector(":scope > .task-card-surface .task-subject-row");
+  const slot = item?.querySelector(":scope > .task-card-surface .task-tab-menu-member.task-menu-member-front .task-menu-widget-slot");
+  const projectedTask = dsmProjection?.tasks.find((task) => task.id === taskId);
+  const itemRect = item?.getBoundingClientRect();
+  const rowRect = subjectRow?.getBoundingClientRect();
+  const slotRect = slot?.getBoundingClientRect();
+  dsmStructuralHistory.push({
+    kind: "dsm-structural-event",
+    index: ++dsmTickIndex,
+    at: new Date().toISOString(),
+    stage,
+    taskId,
+    focusedTaskId: getFocusedTaskId(),
+    timelinePosition: getStoredDsmTimelinePosition(),
+    physicalScrollTop: list?.scrollTop || 0,
+    deckTop: dsmProjection?.deckTop || list?.getBoundingClientRect().top || 0,
+    task: {
+      open: item?.classList.contains("task-open") || false,
+      ownedTop: itemRect?.top ?? null,
+      subjectTop: rowRect?.top ?? null,
+      widgetHeight: slotRect?.height ?? 0,
+      widgetScrollTop: slot?.scrollTop || 0,
+      widgetScrollHeight: slot?.scrollHeight || 0,
+      widgetClientHeight: slot?.clientHeight || 0,
+      timelineStart: projectedTask?.timelineStart ?? null,
+      collapseStart: projectedTask?.collapseStart ?? null,
+      travelStart: projectedTask?.travelStart ?? null,
+      widgetScrollDistance: projectedTask?.widgetScrollDistance ?? null
+    },
+    pendingModelRebase: pendingDsmModelRebase ? { ...pendingDsmModelRebase } : null,
+    details
+  });
+  if (dsmStructuralHistory.length > dsmStructuralHistoryLimit) {
+    dsmStructuralHistory.splice(0, dsmStructuralHistory.length - dsmStructuralHistoryLimit);
+  }
+}
+
+window.choreganizerDsmDebug = () => ({
+  phase: dsmPhase,
+  current: captureDsmFrame("debug", {
+    position: getStoredDsmTimelinePosition(),
+    physicalScrollTop: list?.scrollTop || 0,
+    rootedTaskId: "",
+    delta: 0
+  }),
+  history: dsmFrameHistory.slice(),
+  structuralTransitions: dsmStructuralHistory.slice(),
+  pendingModelRebase: pendingDsmModelRebase ? { ...pendingDsmModelRebase } : null
+});
 
 function rootFocusedOpenTaskMenuDuringLayoutSettle() {
   return false;
@@ -4933,13 +5936,7 @@ function restoreTaskWidgetFrameScrollPosition(slot, taskId, kind) {
   if (!(slot instanceof HTMLElement)) return;
   const key = getTaskWidgetFrameScrollKey(taskId, kind || getTaskWidgetFrameKind(slot));
   if (!key || !taskWidgetFrameScrollPositions.has(key)) return;
-  const savedTop = taskWidgetFrameScrollPositions.get(key);
-  requestAnimationFrame(() => {
-    suppressTaskWidgetFrameScrollSave = true;
-    const maxTop = Math.max(0, slot.scrollHeight - slot.clientHeight);
-    slot.scrollTop = Math.max(0, Math.min(maxTop, savedTop));
-    suppressTaskWidgetFrameScrollSave = false;
-  });
+  scheduleTaskWidgetFrameBounds();
 }
 
 function createTaskListFrame() {
@@ -4969,12 +5966,54 @@ function cancelScheduledMobileTaskCamera() {
   mobileTaskCameraFrame = null;
 }
 
+function resolveMobileIndentAlignmentTaskId(position = getStoredDsmTimelinePosition()) {
+  if (isTaskMaximized()) return maximizedTaskView.taskId;
+  const focusedTaskId = getFocusedTaskId();
+  if (mobileIndentFocusPriorityTaskId && mobileIndentFocusPriorityTaskId !== focusedTaskId) {
+    mobileIndentFocusPriorityTaskId = "";
+  }
+  if (focusedTaskId && isMobileTaskOnStage(focusedTaskId)) {
+    mobileIndentFocusPriorityTaskId = focusedTaskId;
+    return focusedTaskId;
+  }
+  if (mobileIndentFocusPriorityTaskId === focusedTaskId) {
+    mobileIndentFocusPriorityTaskId = "";
+  }
+  if (dsmProjection?.categoryId === appState.activeCategoryId && dsmProjection.tasks.length) {
+    return dsmProjection.tasks.find((task) => position <= task.travelStart + 0.01)?.id ||
+      dsmProjection.tasks.at(-1)?.id || "";
+  }
+  if (mobileIndentAlignmentTaskId && list?.querySelector(`.task-item[data-id="${CSS.escape(mobileIndentAlignmentTaskId)}"]`)) {
+    return mobileIndentAlignmentTaskId;
+  }
+  return list?.querySelector(".task-item:not(.archived)")?.dataset.id || "";
+}
+
+function isMobileTaskOnStage(taskId) {
+  if (!isMobileCategoryRail() || !taskId || !list) return false;
+  const item = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`);
+  const surface = item?.querySelector(":scope > .task-card-surface");
+  if (!(surface instanceof HTMLElement)) return false;
+  const stage = list.getBoundingClientRect();
+  const rect = surface.getBoundingClientRect();
+  return rect.bottom > stage.top + 0.5 && rect.top < stage.bottom - 0.5;
+}
+
+function updateMobileIndentHorizontalAlignment(position, behavior = "smooth") {
+  if (!isMobileCategoryRail()) return false;
+  const taskId = resolveMobileIndentAlignmentTaskId(position);
+  if (!taskId || taskId === mobileIndentAlignmentTaskId) return false;
+  mobileIndentAlignmentTaskId = taskId;
+  alignMobileTaskCamera(taskId, behavior);
+  return true;
+}
+
 function scheduleMobileTaskCamera(taskId = getFocusedTaskId(), behavior = "smooth", forceDesktopCleanup = false) {
   if (!isMobileCategoryRail() && !forceDesktopCleanup) return;
   cancelScheduledMobileTaskCamera();
   mobileTaskCameraFrame = window.requestAnimationFrame(() => {
     mobileTaskCameraFrame = null;
-    alignMobileTaskCamera(taskId, behavior);
+    alignMobileTaskCamera(resolveMobileIndentAlignmentTaskId() || taskId, behavior);
   });
 }
 
@@ -5003,6 +6042,11 @@ function cancelMobileTaskCameraHandoffAnimation() {
 function alignMobileTaskCamera(taskId = getFocusedTaskId(), behavior = "smooth") {
   if (!list) return 0;
 
+  if (isMobileCategoryRail()) {
+    taskId = resolveMobileIndentAlignmentTaskId() || taskId;
+    mobileIndentAlignmentTaskId = taskId;
+  }
+
   cancelMobileTaskCameraHandoffAnimation();
   const cameraStartLeft = list.scrollLeft;
   const targetItem = taskId
@@ -5019,6 +6063,8 @@ function alignMobileTaskCamera(taskId = getFocusedTaskId(), behavior = "smooth")
     : [];
   geometryElements.forEach((element) => element.style.removeProperty("width"));
   if (!isMobileCategoryRail()) {
+    mobileIndentAlignmentTaskId = "";
+    mobileIndentFocusPriorityTaskId = "";
     list.scrollLeft = 0;
     setMobileCategoryTitlePull(0);
     return 0;
@@ -5073,46 +6119,51 @@ function animateMobileTaskCameraElement(element, translateX, fromWidth, toWidth)
 }
 
 function handleMobileTaskPaneScroll() {
+  if (suppressDsmPhysicalScroll) return;
   const scrollTop = list?.scrollTop || 0;
-  const delta = scrollTop - mobileTaskDeckLastScrollTop;
   mobileTaskDeckLastScrollTop = scrollTop;
-  if (!list || !mobilePullHeader || !workspaceMain || !isMobileCategoryRail() || !isCategoryTitlePullEnabled(getActiveCategory())) {
-    setMobileCategoryTitlePull(0);
-    return;
-  }
-  if (performance.now() < mobileCategoryTitleSnapUntil) return;
-
-  const titleHeight = mobilePullHeader.offsetHeight;
-  if (performance.now() > mobileTaskDeckManualScrollUntil) return;
-  if (delta < -1) {
-    consumeDeferredBottomScrollGap(-delta);
-  }
-
-  if (delta > 1 && mobileCategoryTitlePull < titleHeight) {
-    setMobileCategoryTitlePull(titleHeight, titleHeight);
-  } else if (delta < -1 && mobileCategoryTitlePull > 0) {
-    setMobileCategoryTitlePull(0, titleHeight);
-  }
 }
 
 function markMobileTaskDeckManualScroll() {
-  if (!isMobileCategoryRail() || !isCategoryTitlePullEnabled(getActiveCategory())) return;
+  if (!isMobileCategoryRail()) return;
   mobileTaskDeckManualScrollUntil = performance.now() + 240;
 }
 
 function handleMobileTaskDeckTouchStart(event) {
   if (!isMobileCategoryRail() || !list) return;
-  if (!mobilePullHeader || !isCategoryTitlePullEnabled(getActiveCategory())) {
-    setMobileCategoryTitlePull(0);
+  cancelMobileDsmGlide();
+  setMobileCategoryTitlePull(0);
+  if (canIndexedWheelOwnGesture(event.target)) {
+    mobileTaskDeckPullGesture = null;
+    mobileDeckDeferredActivation = null;
+    return;
   }
-  if (event.target.closest(".indexed-wheel-selector")) return;
   const touch = event.touches?.[0];
   if (!touch) return;
+  const widgetOrigin = event.target instanceof Element && Boolean(event.target.closest(".task-menu-widget-slot"));
+  const widgetTaskItem = widgetOrigin ? event.target.closest(".task-item") : null;
+  const widgetTask = widgetTaskItem
+    ? dsmProjection?.tasks.find((entry) => entry.id === widgetTaskItem.dataset.id)
+    : null;
+  const widgetTaskId = widgetTask?.id || "";
+  const deferredTarget = getMobileDeckDeferredActivationTarget(event.target);
+  mobileDeckDeferredActivation = deferredTarget
+    ? { target: deferredTarget, touchId: touch.identifier, scrolled: false, maxDistance: 0 }
+    : null;
+  if (mobileDeckDeferredActivation) event.preventDefault();
   mobileTaskDeckPullGesture = {
     id: touch.identifier,
     startX: touch.clientX,
     startY: touch.clientY,
     lastY: touch.clientY,
+    lastAt: performance.now(),
+    velocity: 0,
+    widgetOrigin,
+    dsmGesture: {
+      id: ++mobileDsmGestureSequence,
+      widgetTaskId,
+      widgetTimelinePositionAtStart: getStoredDsmTimelinePosition()
+    },
     horizontal: false,
     decided: false,
     tabSnapped: false,
@@ -5131,28 +6182,37 @@ function handleMobileTaskDeckTouchMove(event) {
   if (!touch) return;
 
   const totalY = touch.clientY - gesture.startY;
+  const totalX = touch.clientX - gesture.startX;
+  const gestureDistance = Math.hypot(totalX, totalY);
+  if (mobileDeckDeferredActivation) {
+    mobileDeckDeferredActivation.maxDistance = Math.max(
+      mobileDeckDeferredActivation.maxDistance || 0,
+      gestureDistance
+    );
+    if (mobileDeckDeferredActivation.maxDistance >= mobileTapGestureThreshold) {
+      mobileDeckDeferredActivation.scrolled = true;
+    }
+  }
   const stepY = touch.clientY - gesture.lastY;
+  const now = performance.now();
+  const elapsed = Math.max(1, now - gesture.lastAt);
+  const tickVelocity = -stepY / elapsed;
+  gesture.velocity += (tickVelocity - gesture.velocity) * dsmMobileGlide.velocitySmoothing;
   gesture.lastY = touch.clientY;
+  gesture.lastAt = now;
   if (!gesture.decided) {
-    const totalX = Math.abs(touch.clientX - gesture.startX);
-    if (Math.abs(totalY) < 7) return;
-    gesture.horizontal = totalX > Math.abs(totalY);
+    const absoluteTotalX = Math.abs(totalX);
+    if (Math.max(absoluteTotalX, Math.abs(totalY)) < mobileTapGestureThreshold) return;
+    gesture.horizontal = absoluteTotalX > Math.abs(totalY);
     gesture.decided = true;
   }
+  if (mobileDeckDeferredActivation && gesture.decided) mobileDeckDeferredActivation.scrolled = true;
   if (gesture.horizontal || Math.abs(stepY) < 0.5) return;
 
   markMobileTaskDeckManualScroll();
-  if (!mobilePullHeader || !isCategoryTitlePullEnabled(getActiveCategory())) {
-    setMobileCategoryTitlePull(0);
+  if (applyDsmTimelineDelta(-stepY, { source: "touch", gesture: gesture.dsmGesture })) {
+    event.preventDefault();
     return;
-  }
-  const titleHeight = mobilePullHeader.offsetHeight;
-  if (stepY < -1 && mobileCategoryTitlePull < titleHeight) {
-    setMobileCategoryTitlePull(titleHeight, titleHeight);
-    gesture.tabSnapped = true;
-  } else if (stepY > 1 && mobileCategoryTitlePull > 0) {
-    setMobileCategoryTitlePull(0, titleHeight);
-    gesture.tabSnapped = true;
   }
 
   const maxScrollTop = Math.max(0, list.scrollHeight - list.clientHeight);
@@ -5176,9 +6236,165 @@ function handleMobileTaskDeckTouchMove(event) {
   }
 }
 
-function handleMobileTaskDeckTouchEnd() {
+function handleMobileTaskDeckTouchEnd(event) {
+  const gesture = mobileTaskDeckPullGesture;
+  const deferred = mobileDeckDeferredActivation;
+  const endedTouch = gesture
+    ? [...(event?.changedTouches || [])].find((item) => item.identifier === gesture.id)
+    : null;
+  const releaseDistance = gesture && endedTouch
+    ? Math.hypot(endedTouch.clientX - gesture.startX, endedTouch.clientY - gesture.startY)
+    : 0;
+  const wasTap = Boolean(
+    deferred &&
+    !deferred.scrolled &&
+    Math.max(deferred.maxDistance || 0, releaseDistance) < mobileTapGestureThreshold
+  );
   mobileTaskDeckPullGesture = null;
+  mobileDeckDeferredActivation = null;
   setMobileTaskDeckEdgeElastic(0);
+  if (event?.type === "touchend" && wasTap && deferred.target?.isConnected) {
+    activateDeferredMobileDeckTarget(deferred.target, endedTouch);
+  }
+  if (event?.type === "touchend" && gesture?.decided && !gesture.horizontal) {
+    startMobileDsmGlide(gesture.velocity, gesture.dsmGesture);
+  }
+}
+
+function cancelMobileDsmGlide() {
+  mobileDsmGlideToken += 1;
+  if (mobileDsmGlideFrame !== null) {
+    window.cancelAnimationFrame(mobileDsmGlideFrame);
+    mobileDsmGlideFrame = null;
+  }
+}
+
+function startMobileDsmGlide(rawVelocity, gesture) {
+  const direction = Math.sign(rawVelocity);
+  const speed = Math.min(dsmMobileGlide.maximumLaunchVelocity, Math.abs(rawVelocity));
+  if (!direction || speed < dsmMobileGlide.minimumLaunchVelocity) return;
+  cancelMobileDsmGlide();
+  const token = mobileDsmGlideToken;
+  const startedAt = performance.now();
+  let lastAt = startedAt;
+  let velocity = direction * speed;
+  const step = (now) => {
+    if (token !== mobileDsmGlideToken) return;
+    const elapsed = Math.min(32, Math.max(1, now - lastAt));
+    lastAt = now;
+    const requestedDelta = velocity * elapsed * dsmMobileGlide.distanceMultiplier;
+    const boundedDelta = boundMobileWidgetGlideDelta(requestedDelta, gesture);
+    if (Math.abs(boundedDelta.delta) < 0.01) {
+      mobileDsmGlideFrame = null;
+      return;
+    }
+    const moved = applyDsmTimelineDelta(
+      boundedDelta.delta,
+      { source: "touch-glide", gesture }
+    );
+    velocity *= Math.pow(dsmMobileGlide.frictionPerFrame, elapsed / (1000 / 60));
+    if (
+      moved && !boundedDelta.stopAfter &&
+      Math.abs(velocity) >= dsmMobileGlide.stopVelocity &&
+      now - startedAt < dsmMobileGlide.maximumDurationMs
+    ) {
+      mobileDsmGlideFrame = window.requestAnimationFrame(step);
+    } else {
+      mobileDsmGlideFrame = null;
+    }
+  };
+  mobileDsmGlideFrame = window.requestAnimationFrame(step);
+}
+
+function boundMobileWidgetGlideDelta(delta, gesture) {
+  if (!isMobileCategoryRail() || !gesture?.widgetTaskId || !dsmProjection) {
+    return { delta, stopAfter: false };
+  }
+  const task = dsmProjection.tasks.find((entry) => entry.id === gesture.widgetTaskId);
+  if (!task) return { delta, stopAfter: false };
+  const startPosition = Number(gesture.widgetTimelinePositionAtStart);
+  const glideOwnsWidgetBoundary = delta > 0
+    ? startPosition < task.collapseStart - 0.01
+    : startPosition > task.timelineStart + 0.01;
+  if (!glideOwnsWidgetBoundary || task.widgetScrollDistance <= 0) {
+    return { delta, stopAfter: false };
+  }
+  const position = getStoredDsmTimelinePosition();
+  const crossedOwnedBoundary = delta > 0
+    ? position > task.collapseStart + 0.01
+    : position < task.timelineStart - 0.01;
+  if (crossedOwnedBoundary) {
+    return { delta: 0, stopAfter: true };
+  }
+  const remaining = delta > 0
+    ? Math.max(0, task.collapseStart - position)
+    : Math.max(0, position - task.timelineStart);
+  if (remaining <= 0.01) return { delta: 0, stopAfter: true };
+  const magnitude = Math.min(Math.abs(delta), remaining);
+  return {
+    delta: Math.sign(delta) * magnitude,
+    stopAfter: magnitude >= remaining - 0.01
+  };
+}
+
+function getMobileDeckDeferredActivationTarget(target) {
+  if (!isMobileCategoryRail() || !(target instanceof Element)) return null;
+  const contentLink = target.closest("a.content-inline-link");
+  if (contentLink) return contentLink;
+  const staticDateTimePicker = target.closest(".date-time-picker.task-menu-widget-static");
+  if (staticDateTimePicker) return target;
+  if (target.closest(".indexed-wheel-selector, .indexed-wheel-trigger, .task-menu-widget-slot, .app-context-menu")) return null;
+  if (target.closest(".task-title.title-editing")) return null;
+  return target.closest(
+    ".subtask-form input, .subtask-form button, .task-subject-row button, .task-subject-row input, .task-subject-row .task-title, .task-subject-row"
+  );
+}
+
+function activateDeferredMobileDeckTarget(target, point = null) {
+  const clickOptions = Number.isFinite(point?.clientX) && Number.isFinite(point?.clientY)
+    ? { bubbles: true, cancelable: true, clientX: point.clientX, clientY: point.clientY }
+    : null;
+  const staticDateTimePicker = target.closest?.(".date-time-picker.task-menu-widget-static");
+  if (staticDateTimePicker && activateMobileStaticDateTimePickerTarget(staticDateTimePicker, target, clickOptions)) {
+    return;
+  }
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    focusWithoutScrolling(target);
+    if (clickOptions) target.dispatchEvent(new MouseEvent("click", clickOptions));
+    else target.click();
+    return;
+  }
+  if (clickOptions) target.dispatchEvent(new MouseEvent("click", clickOptions));
+  else target.click?.();
+}
+
+function activateMobileStaticDateTimePickerTarget(picker, target, clickOptions = null) {
+  if (!isMobileCategoryRail() || !(picker instanceof Element) || !(target instanceof Element)) return false;
+  const taskItem = picker.closest(".task-item");
+  const header = taskItem?.querySelector(":scope > .task-card-surface .task-menu-tabs .due-date-pill[data-pill-kind='datetime']");
+  if (!taskItem || !header || !activateTaskMenuHeader(header, taskItem)) return false;
+
+  const indexedWheel = target.closest(".indexed-wheel-trigger");
+  if (indexedWheel) {
+    focusWithoutScrolling(indexedWheel);
+    return true;
+  }
+
+  const directControl = target.closest("input[type='checkbox'], .date-time-calendar-tap-toggle");
+  if (directControl && picker.contains(directControl)) {
+    if (clickOptions) directControl.dispatchEvent(new MouseEvent("click", clickOptions));
+    else directControl.click();
+  }
+  return true;
+}
+
+function canIndexedWheelOwnGesture(target) {
+  if (!(target instanceof Element)) return false;
+  const trigger = target.closest(".indexed-wheel-trigger");
+  const overlay = target.closest(".indexed-wheel-selector");
+  const selector = trigger?.indexedWheelSelector ||
+    (overlay && IndexedWheelSelector.activeInstance?.overlay === overlay ? IndexedWheelSelector.activeInstance : null);
+  return Boolean(selector?.isManipulationEnabled());
 }
 
 function setMobileTaskDeckEdgeElastic(value) {
@@ -5196,15 +6412,13 @@ function setMobileCategoryTitlePull(value, maximum = mobilePullHeader?.offsetHei
   }
 
   workspaceMain?.style.setProperty("--mobile-pull-header-height", `${maximum}px`);
-  const nextPull = value > 0 ? maximum + mobilePullHeaderHideOvershoot : 0;
-  if (Math.abs(nextPull - mobileCategoryTitlePull) < 1) return;
-  mobileCategoryTitlePull = nextPull;
-  mobileCategoryTitleSnapUntil = performance.now() + 220;
-  workspaceMain?.style.setProperty("--mobile-category-title-pull", `${mobileCategoryTitlePull}px`);
+  mobileCategoryTitlePull = 0;
+  workspaceMain?.style.setProperty("--mobile-category-title-pull", "0px");
+  scheduleTaskWidgetFrameBounds();
 }
 
 function updateMobileCategoryTitlePullEligibility() {
-  if (!list || !mobilePullHeader || !isMobileCategoryRail() || !isCategoryTitlePullEnabled(getActiveCategory())) {
+  if (!list || !mobilePullHeader || !isMobileCategoryRail()) {
     setMobileCategoryTitlePull(0);
     return;
   }
@@ -5670,7 +6884,11 @@ function openGlobalSubContextMenu(parentButton) {
   submenu.dataset.globalSubcontext = submenuId;
   submenu.innerHTML = createGlobalSubContextMenuHtml(submenuId);
   submenu.addEventListener("click", handleGlobalSubContextMenuClick);
+  submenu.addEventListener("pointerdown", (event) => {
+    if (isMobileCategoryRail() && event.target.closest("button")) event.preventDefault();
+  });
   submenu.addEventListener("pointerover", (event) => {
+    if (isMobileCategoryRail() || event.pointerType === "touch") return;
     const trigger = event.target.closest("[data-global-context-submenu]");
     if (trigger) openGlobalSubContextMenu(trigger);
     else if (event.target.closest("[data-global-context-action]")) closeGlobalSubContextMenus(submenu);
@@ -5701,6 +6919,54 @@ function createGlobalSubContextMenuHtml(submenuId) {
     const wrap = Boolean(appState.wrapTaskTitles);
     const respectNesting = appState.respectNestingBoundaries !== false;
     return `
+      <button type="button" role="menuitem" data-global-context-action="report-bug">
+        ${iconSvg("bug")}<span>Report bug</span>
+      </button>
+      ${createContextMenuWidgetItemHtml({
+        action: "toggle-time-format",
+        icon: iconSvg("clock"),
+        label: "Time format",
+        role: "menuitemcheckbox",
+        widget: createContextMenuSegmentToggleHtml({
+          name: "time-format",
+          value: time24 ? "24" : "12",
+          options: [{ value: "12", label: "12" }, { value: "24", label: "24" }]
+        })
+      })}
+      ${createContextMenuWidgetItemHtml({
+        action: "toggle-text-wrap",
+        icon: iconSvg("open-book"),
+        label: "Text",
+        role: "menuitemcheckbox",
+        widget: createContextMenuSegmentToggleHtml({
+          name: "text-wrap",
+          value: wrap ? "wrap" : "clip",
+          options: [{ value: "clip", label: "clip" }, { value: "wrap", label: "wrap" }]
+        })
+      })}
+      ${createContextMenuWidgetItemHtml({
+        action: "toggle-nesting-boundary",
+        icon: iconSvg("chevron-right"),
+        label: "Navigation",
+        role: "menuitemcheckbox",
+        widget: createContextMenuSegmentToggleHtml({
+          name: "nesting",
+          value: respectNesting ? "tier" : "all",
+          options: [{ value: "all", label: "all" }, { value: "tier", label: "tier" }]
+        })
+      })}
+      <button type="button" role="menuitem" data-global-context-action="open-hotkeys">
+        ${iconSvg("flame")}<span>Hotkeys</span>
+      </button>
+      <button type="button" role="menuitem" class="has-subcontext" aria-haspopup="menu" aria-expanded="false" data-global-context-submenu="debug-elements">
+        ${iconSvg("bug")}<span>Debug elements</span><span class="subcontext-arrow" aria-hidden="true">â€º</span>
+      </button>
+      <button type="button" role="menuitem" data-global-context-action="save-snapshot">
+        ${iconSvg("copy")}<span>Save snapshot</span>
+      </button>
+      <button type="button" role="menuitem" data-global-context-action="restore-snapshot">
+        ${iconSvg("reset")}<span>Restore snapshot</span>
+      </button>
     `;
   }
   if (submenuId === "debug-elements") {
@@ -5874,13 +7140,25 @@ function positionCascadingSubContextMenu(menu, parentButton) {
   const buttonRect = parentButton.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
   const viewportBottom = getVisualViewportBottom();
-  const opensRight = buttonRect.right + menuRect.width + 6 <= window.innerWidth - 8;
+  const parentMenu = parentButton.closest(".app-context-menu");
+  const parentRect = parentMenu?.getBoundingClientRect();
+  const preferredDirection = parentMenu?.dataset.cascadeDirection ||
+    ((parentRect?.left || buttonRect.left) + (parentRect?.width || buttonRect.width) / 2 <= window.innerWidth / 2
+      ? "right"
+      : "left");
+  const fitsRight = buttonRect.right + menuRect.width + 6 <= window.innerWidth - 8;
+  const fitsLeft = buttonRect.left - menuRect.width - 6 >= 8;
+  const opensRight = preferredDirection === "right"
+    ? fitsRight || !fitsLeft
+    : !fitsLeft && fitsRight;
   const left = opensRight
     ? buttonRect.right + 6
     : Math.max(8, buttonRect.left - menuRect.width - 6);
   const top = Math.max(8, Math.min(viewportBottom - menuRect.height - 8, buttonRect.top));
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
+  menu.dataset.cascadeDirection = opensRight ? "right" : "left";
+  parentButton.classList.toggle("subcontext-opens-left", !opensRight);
 }
 
 function closeSettingsMenu() {
@@ -6006,6 +7284,10 @@ function closeTitleMenu() {
 }
 
 function handleGlobalHotkey(event) {
+  if (activeInlineCommandPalette?.field === event.target && handleInlineCommandPaletteKeydown(event)) {
+    event.inlineCommandPaletteHandled = true;
+    return;
+  }
   if (handleNewTaskTextboxEnter(event)) return;
   if (handleNewTaskEnterWheelNavigationKey(event)) return;
 
@@ -6397,10 +7679,6 @@ function renderCategoryPreferencesPanel() {
   const position = getCategoryNewTaskPosition(category);
   categoryNewTaskPositionToggle.checked = position === "end";
   categoryNewTaskPositionToggle.disabled = disabled;
-  if (categoryTitlePullEnabledToggle) {
-    categoryTitlePullEnabledToggle.checked = isCategoryTitlePullEnabled(category);
-    categoryTitlePullEnabledToggle.disabled = disabled;
-  }
   categoryPreferencesPanel.dataset.newTaskPosition = position;
   if (!categoryPreferencesPanel.hidden) alignCategoryPilltabPanel(categoryPreferencesPanel);
 }
@@ -6409,10 +7687,6 @@ function getCategoryNewTaskPosition(category) {
   return categoryNewTaskPositions.includes(category?.newTaskPosition)
     ? category.newTaskPosition
     : "beginning";
-}
-
-function isCategoryTitlePullEnabled(category) {
-  return category?.titlePullEnabled !== false;
 }
 
 function insertNewTask(tasks, task, category) {
@@ -7256,10 +8530,11 @@ function openTaskContextMenu(category, taskId, trigger) {
   if (isMobileCategoryRail()) {
     suppressMobileEditorVisibility(900);
   }
-  parkActiveNotesEditorForTaskContextMenu();
+  preserveActiveNotesEditorForTaskContextMenu();
 
   const task = findTask(category?.tasks || [], taskId);
   if (!task || !trigger) return;
+  const taskIsMaximized = isTaskMaximized(taskId);
   const menu = document.createElement("div");
   menu.className = "app-context-menu task-context-menu";
   menu.setAttribute("role", "menu");
@@ -7272,6 +8547,12 @@ function openTaskContextMenu(category, taskId, trigger) {
     </button>
     <button type="button" role="menuitem" data-task-context-action="move"${isReservedCategoryActive() ? " disabled" : ""}>
       ${iconSvg("arrow-down")}<span>Move</span>
+    </button>
+    <button type="button" role="menuitem" data-task-context-action="maximize">
+      <svg class="task-context-maximize-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13 4h7v7M20 4l-8 8M11 20H4v-7M4 20l8-8"></path>
+      </svg>
+      <span>${taskIsMaximized ? "Restore" : "Maximize"}</span>
     </button>
     <button type="button" role="menuitem" class="danger" data-task-context-action="delete">
       ${iconSvg("trash")}<span>Delete</span>
@@ -7291,7 +8572,7 @@ function openTaskContextMenu(category, taskId, trigger) {
     if (!button || button.disabled) return;
     const action = button.dataset.taskContextAction;
     const taskItem = trigger.closest(".task-item");
-    parkActiveNotesEditorForTaskContextMenu();
+    preserveActiveNotesEditorForTaskContextMenu();
     closeTaskContextMenu();
     if (action === "copy") {
       performFocusedElementCopy({
@@ -7307,11 +8588,20 @@ function openTaskContextMenu(category, taskId, trigger) {
         setFocusedTask(category.id, taskId);
         startKeyboardMoveMode();
       }
+    } else if (action === "maximize") {
+      if (isTaskMaximized(taskId)) restoreMaximizedTaskView();
+      else maximizeTaskView(category, taskId);
     } else if (action === "delete") {
       requestDeleteTask(category, taskId);
     }
   });
+  menu.addEventListener("pointerdown", (event) => {
+    if (isMobileCategoryRail() || event.target.closest("[data-task-context-submenu]")) {
+      event.preventDefault();
+    }
+  });
   menu.addEventListener("pointerover", (event) => {
+    if (isMobileCategoryRail() || event.pointerType === "touch") return;
     const submenuTrigger = event.target.closest("[data-task-context-submenu]");
     if (submenuTrigger) {
       openTaskSubContextMenu(submenuTrigger);
@@ -7328,7 +8618,7 @@ function openTaskContextMenu(category, taskId, trigger) {
 
   document.body.append(menu);
   trigger.setAttribute("aria-expanded", "true");
-  activeTaskContextMenu = { menu, trigger, submenus: [] };
+  activeTaskContextMenu = { menu, trigger, submenus: [], category, taskId };
   positionTaskContextMenu(menu, trigger);
 }
 
@@ -7350,6 +8640,9 @@ function openTaskSubContextMenu(parentButton) {
   submenu.setAttribute("role", "menu");
   submenu.dataset.taskSubcontext = submenuId;
   submenu.innerHTML = `
+    <button type="button" role="menuitem" data-task-context-insert="location-shortcut">
+      <span class="task-context-text-icon" aria-hidden="true">⌂</span><span>Location shortcut</span>
+    </button>
     <button type="button" role="menuitem" data-task-context-insert="link">
       <span class="task-context-text-icon" aria-hidden="true">↗</span><span>Link</span>
     </button>
@@ -7362,7 +8655,21 @@ function openTaskSubContextMenu(parentButton) {
     if (!item) return;
     event.preventDefault();
     event.stopPropagation();
+    const insertion = item.dataset.taskContextInsert;
+    const category = activeTaskContextMenu?.category;
+    const taskId = activeTaskContextMenu?.taskId || "";
+    if (insertion === "location-shortcut") {
+      insertTaskLocationShortcut(category, taskId);
+      return;
+    }
+    if (insertion === "link") {
+      insertTaskContentLink(category, taskId);
+      return;
+    }
     closeTaskContextMenu();
+  });
+  submenu.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("[data-task-context-insert]")) event.preventDefault();
   });
   submenu.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -7386,7 +8693,276 @@ function closeTaskSubContextMenus() {
   if (activeTaskContextMenu) activeTaskContextMenu.submenus = [];
 }
 
-function parkActiveNotesEditorForTaskContextMenu() {
+function getTaskContentInsertionField(taskId) {
+  const hookedField = activeTaskContextMenu?.taskId === taskId
+    ? activeTaskContextMenu.insertionField
+    : null;
+  if (hookedField?.isConnected) return hookedField;
+  const active = document.activeElement;
+  if (
+    active?.closest?.(`.task-item[data-id="${CSS.escape(taskId)}"]`) &&
+    active.matches?.("[data-action='notes'], .task-title.title-editing")
+  ) {
+    return active;
+  }
+  const selectionNode = window.getSelection()?.anchorNode;
+  const selectionElement = selectionNode instanceof Element ? selectionNode : selectionNode?.parentElement;
+  const selectedField = selectionElement?.closest?.("[data-action='notes'], .task-title.title-editing");
+  return selectedField?.closest?.(".task-item")?.dataset.id === taskId ? selectedField : null;
+}
+
+function insertTaskContentLink(category, taskId) {
+  const field = getTaskContentInsertionField(taskId);
+  closeTaskContextMenu();
+  if (field) return insertContentLink(field);
+
+  const taskItem = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`);
+  const title = taskItem?.querySelector(":scope > .task-card-surface .task-title");
+  if (!category || !title) return false;
+  startTaskEdit(taskId, title);
+  requestAnimationFrame(() => {
+    const editor = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"] .task-title.title-editing`);
+    if (!editor) return;
+    setContentFieldCaret(editor, getContentFieldValue(editor).length);
+    insertContentLink(editor);
+  });
+  return true;
+}
+
+function insertTaskLocationShortcut(category, taskId, options = {}) {
+  const field = options.field || getTaskContentInsertionField(taskId);
+  const task = findTask(category?.tasks || [], taskId);
+  if (!field || !task) return false;
+  const selection = options.selection || activeTaskContextMenu?.insertionSelection || getContentFieldSelection(field);
+  const suggestedName = task.title?.trim() || "task shortcut";
+  const shortcutName = window.prompt("Shortcut name", suggestedName)?.trim();
+  if (!shortcutName) return false;
+  const address = createTaskAddress(category, taskId);
+  if (options.closePalette) closeInlineCommandPalette({ restoreSelection: false });
+  else closeTaskContextMenu();
+  return replaceContentFieldSelection(
+    field,
+    `/ {${shortcutName.replace(/[{}\\]/gu, "")}} [shortcut:${address}] \\`,
+    selection
+  );
+}
+
+function getInlineCommandEditingField(target) {
+  return target instanceof HTMLElement && target.matches("[data-action='notes'], .task-title.title-editing")
+    ? target
+    : null;
+}
+
+function getInlineCommandRegistry() {
+  return [
+    { id: "link", label: "link", icon: "↗", execute: executeInlineLinkCommand },
+    { id: "audio", label: "audio recording", icon: "●", execute: executeInlineAudioCommand },
+    { id: "shortcut", label: "shortcut", icon: "⌂", execute: executeInlineShortcutCommand }
+  ];
+}
+
+function openInlineCommandPalette(field, slashOffset) {
+  if (!(field instanceof HTMLElement)) return false;
+  closeInlineCommandPalette({ restoreSelection: false });
+  const menu = document.createElement("div");
+  menu.className = "inline-command-palette";
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "Inline insert commands");
+  document.body.append(menu);
+  activeInlineCommandPalette = {
+    field,
+    menu,
+    slashOffset: clampContentCaret(slashOffset, getContentFieldValue(field)),
+    query: "",
+    commands: [],
+    selectedIndex: 0
+  };
+  refreshInlineCommandPalette();
+  return true;
+}
+
+function refreshInlineCommandPalette() {
+  const state = activeInlineCommandPalette;
+  if (!state?.field?.isConnected || !state.menu?.isConnected) return closeInlineCommandPalette();
+  const content = getContentFieldValue(state.field);
+  const selection = getContentFieldSelection(state.field);
+  if (selection.start !== selection.end || selection.end <= state.slashOffset || content[state.slashOffset] !== "/") {
+    closeInlineCommandPalette();
+    return false;
+  }
+  const rawQuery = content.slice(state.slashOffset + 1, selection.end);
+  if (rawQuery.includes("\n") || rawQuery.includes("\\")) {
+    closeInlineCommandPalette();
+    return false;
+  }
+  state.query = rawQuery.trimStart().toLocaleLowerCase();
+  state.commands = getInlineCommandRegistry().filter((command) => command.label.includes(state.query));
+  state.selectedIndex = Math.max(0, Math.min(state.selectedIndex, state.commands.length - 1));
+  renderInlineCommandPalette();
+  positionInlineCommandPalette();
+  return true;
+}
+
+function renderInlineCommandPalette() {
+  const state = activeInlineCommandPalette;
+  if (!state) return;
+  state.menu.textContent = "";
+  state.commands.forEach((command, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "inline-command-option";
+    button.dataset.inlineCommand = command.id;
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", String(index === state.selectedIndex));
+    const cursor = document.createElement("span");
+    cursor.className = "inline-command-cursor";
+    cursor.textContent = index === state.selectedIndex ? ">" : "";
+    const icon = document.createElement("span");
+    icon.className = "inline-command-icon";
+    icon.textContent = command.icon;
+    const label = document.createElement("span");
+    label.className = "inline-command-label";
+    label.textContent = command.label;
+    button.append(cursor, icon, label);
+    button.addEventListener("pointerdown", (event) => event.preventDefault());
+    button.addEventListener("pointerenter", () => {
+      if (!activeInlineCommandPalette) return;
+      activeInlineCommandPalette.selectedIndex = index;
+      updateInlineCommandPaletteSelection();
+    });
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      executeInlineCommand(command);
+    });
+    state.menu.append(button);
+  });
+  if (!state.commands.length) {
+    const empty = document.createElement("div");
+    empty.className = "inline-command-empty";
+    empty.textContent = "no commands";
+    state.menu.append(empty);
+  }
+}
+
+function updateInlineCommandPaletteSelection() {
+  const state = activeInlineCommandPalette;
+  if (!state) return;
+  state.menu.querySelectorAll(".inline-command-option").forEach((button, index) => {
+    const selected = index === state.selectedIndex;
+    button.setAttribute("aria-selected", String(selected));
+    const cursor = button.querySelector(".inline-command-cursor");
+    if (cursor) cursor.textContent = selected ? ">" : "";
+  });
+}
+
+function positionInlineCommandPalette() {
+  const state = activeInlineCommandPalette;
+  if (!state) return;
+  const fieldStyles = getComputedStyle(state.field);
+  const lineHeight = Number.parseFloat(fieldStyles.lineHeight) || Number.parseFloat(fieldStyles.fontSize) || 16;
+  const slashPosition = getTextNodePositionForOffset(state.field, state.slashOffset);
+  const range = document.createRange();
+  range.setStart(slashPosition.node, slashPosition.offset);
+  range.collapse(true);
+  const caretRect = getCollapsedRangeViewportRect(range) || state.field.getBoundingClientRect();
+  const characterWidth = measureMonospaceCharacterWidth(fieldStyles);
+  state.menu.style.setProperty("--inline-command-row-height", `${lineHeight}px`);
+  state.menu.style.setProperty("--inline-command-cell-width", `${characterWidth}px`);
+  const menuRect = state.menu.getBoundingClientRect();
+  const viewportBottom = getVisualViewportBottom();
+  const left = Math.max(0, Math.min(window.innerWidth - menuRect.width, caretRect.left + (characterWidth * 2)));
+  const top = Math.max(0, Math.min(viewportBottom - menuRect.height, caretRect.top));
+  state.menu.style.left = `${left}px`;
+  state.menu.style.top = `${top}px`;
+}
+
+function measureMonospaceCharacterWidth(styles) {
+  if (!notesMeasureContext) notesMeasureContext = document.createElement("canvas").getContext("2d");
+  notesMeasureContext.font = styles.font || `${styles.fontWeight} ${styles.fontSize} ${styles.fontFamily}`;
+  return Math.max(1, notesMeasureContext.measureText("0").width);
+}
+
+function handleInlineCommandPaletteKeydown(event) {
+  const state = activeInlineCommandPalette;
+  if (!state) return false;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state.commands.length) {
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      state.selectedIndex = (state.selectedIndex + delta + state.commands.length) % state.commands.length;
+      updateInlineCommandPaletteSelection();
+      state.menu.querySelector(`[data-inline-command="${CSS.escape(state.commands[state.selectedIndex].id)}"]`)?.scrollIntoView({ block: "nearest" });
+    }
+    return true;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const command = state.commands[state.selectedIndex];
+    if (command) executeInlineCommand(command);
+    return true;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeInlineCommandPalette();
+    return true;
+  }
+  return false;
+}
+
+function executeInlineCommand(command) {
+  return command?.execute?.(activeInlineCommandPalette) || false;
+}
+
+function getInlineCommandReplacementSelection(state = activeInlineCommandPalette) {
+  if (!state) return null;
+  const caret = getContentFieldSelection(state.field).end;
+  return { start: state.slashOffset, end: caret };
+}
+
+function executeInlineLinkCommand(state) {
+  const selection = getInlineCommandReplacementSelection(state);
+  const field = state?.field;
+  if (!field || !selection) return false;
+  closeInlineCommandPalette({ restoreSelection: false });
+  replaceContentFieldSelection(field, "", selection);
+  return insertContentLink(field);
+}
+
+function executeInlineAudioCommand(state) {
+  const selection = getInlineCommandReplacementSelection(state);
+  const field = state?.field;
+  if (!field || !selection) return false;
+  closeInlineCommandPalette({ restoreSelection: false });
+  return replaceContentFieldSelection(field, "/ {audio recording} [audio] \\", selection);
+}
+
+function executeInlineShortcutCommand(state) {
+  const selection = getInlineCommandReplacementSelection(state);
+  const field = state?.field;
+  const taskItem = field?.closest(".task-item");
+  const taskId = taskItem?.dataset.id || "";
+  const category = getTaskCategoryFromElement(taskItem);
+  if (!field || !selection || !category || !taskId) return false;
+  return insertTaskLocationShortcut(category, taskId, { field, selection, closePalette: true });
+}
+
+function closeInlineCommandPalette(options = {}) {
+  const state = activeInlineCommandPalette;
+  if (!state) return false;
+  activeInlineCommandPalette = null;
+  state.menu?.remove();
+  if (options.restoreSelection !== false && state.field?.isConnected) {
+    focusWithoutScrolling(state.field);
+    const caret = getContentFieldSelection(state.field).end;
+    setContentFieldCaret(state.field, caret);
+  }
+  return true;
+}
+
+function preserveActiveNotesEditorForTaskContextMenu() {
   const activeNotes = document.activeElement?.matches?.("[data-action='notes']")
     ? document.activeElement
     : null;
@@ -7409,23 +8985,211 @@ function parkActiveNotesEditorForTaskContextMenu() {
   });
   if (taskId) markTaskContentEdited(taskId, mutationAt);
   saveState();
-  activeNotes.blur();
-  if (isMobileCategoryRail()) {
-    activeNotes.contentEditable = "false";
-    activeNotes.tabIndex = -1;
-  }
   return true;
 }
 
 function closeTaskContextMenu() {
   if (!activeTaskContextMenu) return;
+  const insertionField = activeTaskContextMenu.insertionField;
+  const insertionSelection = activeTaskContextMenu.insertionSelection;
   closeTaskSubContextMenus();
   activeTaskContextMenu.trigger?.setAttribute("aria-expanded", "false");
   activeTaskContextMenu.menu?.remove();
   activeTaskContextMenu = null;
+  if (insertionField?.isConnected) {
+    focusWithoutScrolling(insertionField);
+    if (insertionSelection) {
+      setContentFieldSelection(insertionField, insertionSelection.start, insertionSelection.end);
+    }
+  }
+}
+
+function isTaskMaximized(taskId = "") {
+  if (!maximizedTaskView || maximizedTaskView.categoryId !== appState.activeCategoryId) return false;
+  return taskId ? maximizedTaskView.taskId === taskId : true;
+}
+
+function maximizeTaskView(category, taskId) {
+  const task = findTask(category?.tasks || [], taskId);
+  if (!task || category.id !== appState.activeCategoryId) return false;
+  cancelMobileDsmGlide();
+  cancelDsmNavigationAnimation();
+  closeTaskContextMenu();
+  maximizedTaskView = {
+    categoryId: category.id,
+    taskId,
+    timelinePosition: getStoredDsmTimelinePosition(),
+    focusedElement: { ...normalizeFocusedElement(appState.focusedElement, appState.activeTaskId) }
+  };
+  const openedTask = !task.notesOpen;
+  if (openedTask) {
+    rebaseTopRootedTaskForStructuralChange(taskId);
+    task.notesOpen = true;
+    task.notesFieldOpen = true;
+  }
+  rememberFocusedTaskForCategory(category.id, taskId);
+  appState.focusedElement = { type: "task", taskId };
+  if (openedTask) saveAndRender();
+  else saveViewAndRender();
+  return true;
+}
+
+function restoreMaximizedTaskView(options = {}) {
+  if (!maximizedTaskView) return false;
+  const previous = maximizedTaskView;
+  cancelMobileDsmGlide();
+  cancelDsmNavigationAnimation();
+  closeTaskContextMenu();
+  let taskStateChanged = false;
+  if (previous.categoryId === appState.activeCategoryId) {
+    appState.dsmTimelinePositions ||= {};
+    appState.dsmTimelinePositions[previous.categoryId] = Math.max(0, Number(previous.timelinePosition) || 0);
+    if (options.open === false) {
+      rebaseTopRootedTaskForStructuralChange(previous.taskId);
+      const category = getActiveCategory();
+      updateTask(category, previous.taskId, (task) => {
+        task.notesOpen = false;
+        resetTaskActiveMenuOnCollapse(task);
+        touchTask(task);
+      });
+      taskStateChanged = true;
+    }
+    appState.focusedElement = previous.focusedElement?.type
+      ? previous.focusedElement
+      : { type: "task", taskId: previous.taskId };
+  }
+  maximizedTaskView = null;
+  if (taskStateChanged) saveAndRender();
+  else saveViewAndRender();
+  return true;
+}
+
+function getTaskCardStateIndex(taskId, task = findTask(getActiveCategory()?.tasks || [], taskId)) {
+  if (isTaskMaximized(taskId)) return 2;
+  return task?.notesOpen ? 1 : 0;
+}
+
+function setTaskCardState(category, taskId, index) {
+  const task = findTask(category?.tasks || [], taskId);
+  const nextIndex = Math.max(0, Math.min(2, Number(index) || 0));
+  if (!task || nextIndex === getTaskCardStateIndex(taskId, task)) return false;
+  if (nextIndex === 2) return maximizeTaskView(category, taskId);
+  if (isTaskMaximized(taskId)) return restoreMaximizedTaskView({ open: nextIndex === 1 });
+
+  rebaseTopRootedTaskForStructuralChange(taskId);
+  updateTask(category, taskId, (nextTask) => {
+    nextTask.notesOpen = nextIndex === 1;
+    if (nextTask.notesOpen && nextTask.notesFieldOpen === undefined) {
+      nextTask.notesFieldOpen = Boolean(nextTask.notes);
+    }
+    if (!nextTask.notesOpen) resetTaskActiveMenuOnCollapse(nextTask);
+    touchTask(nextTask);
+  });
+  pendingMobileTaskCameraBehavior = "auto";
+  saveAndRender();
+  return true;
+}
+
+function refreshTaskCardStateControl(button, index) {
+  const state = ["closed", "open", "maximized"][index] || "closed";
+  button.dataset.taskCardState = state;
+  button.classList.toggle("closed", state === "closed");
+  button.classList.toggle("open", state === "open");
+  button.classList.toggle("maximized", state === "maximized");
+  button.innerHTML = getTaskCardStateIconMarkup(state);
+  button.setAttribute("aria-label", `Task display state: ${state}`);
+  button.setAttribute("aria-expanded", String(state !== "closed"));
+}
+
+function attachTaskCardStateWheel(button, category, taskId) {
+  if (!taskCardStateWheelReady || button.indexedWheelSelector) return;
+  button.indexedWheelSelector = new IndexedWheelSelector(button, {
+    values: ["closed", "open", "maximized"],
+    loop: false,
+    openOnDrag: false,
+    syncItemHeightToElement: true,
+    mobileTapPins: false,
+    autoDismissAfterSettle: true,
+    autoDismissDelay: 100,
+    getIndex: () => getTaskCardStateIndex(taskId),
+    setIndex: (index) => {
+      button.dataset.pendingTaskCardStateIndex = String(index);
+      refreshTaskCardStateControl(button, index);
+    },
+    renderValue: (state) => getTaskCardStateIconMarkup(state),
+    onTap: () => {
+      const currentIndex = getTaskCardStateIndex(taskId);
+      setTaskCardState(category, taskId, currentIndex === 2 ? 1 : currentIndex === 1 ? 0 : 1);
+    },
+    onDragEnd: () => suppressIndexedWheelButtonClick(button),
+    onSettle: () => {
+      const index = Number(button.dataset.pendingTaskCardStateIndex);
+      delete button.dataset.pendingTaskCardStateIndex;
+      if (Number.isFinite(index)) setTaskCardState(category, taskId, index);
+    }
+  });
+  button.addEventListener("keydown", (event) => {
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    button.indexedWheelSelector.stepBy(event.key === "ArrowUp" ? -1 : 1, {
+      autoDismissAfterSettle: true,
+      autoDismissDelay: 100
+    });
+  });
+}
+
+function attachTaskCardStateWheels() {
+  list?.querySelectorAll(".mobile-task-card-toggle.task-card-state-iws").forEach((button) => {
+    const item = button.closest(".task-item");
+    if (!item) return;
+    attachTaskCardStateWheel(button, getTaskCategoryFromElement(item), item.dataset.id);
+  });
+}
+
+function applyMaximizedTaskDomState() {
+  const categorySidebar = document.querySelector(".category-sidebar");
+  const maximizedItem = maximizedTaskView
+    ? list?.querySelector(`.task-item[data-id="${CSS.escape(maximizedTaskView.taskId)}"]`)
+    : null;
+  const valid = Boolean(
+    maximizedTaskView &&
+    maximizedTaskView.categoryId === appState.activeCategoryId &&
+    maximizedItem
+  );
+  if (!valid) maximizedTaskView = null;
+  document.body.classList.toggle("task-maximized-view", valid);
+  mobilePullHeader?.toggleAttribute("inert", valid);
+  categorySidebar?.toggleAttribute("inert", valid);
+  list?.querySelectorAll(".task-item").forEach((item) => {
+    const isMaximized = valid && item.dataset.id === maximizedTaskView.taskId;
+    const isMaximizedAncestor = valid && item !== maximizedItem && item.contains(maximizedItem);
+    item.classList.toggle("task-maximized", isMaximized);
+    item.toggleAttribute("inert", valid && !isMaximized && !isMaximizedAncestor);
+  });
+  if (!valid) return false;
+  const item = maximizedItem;
+  item?.querySelector(":scope > .subtask-form")?.toggleAttribute("inert", true);
+  item?.querySelector(":scope > .subtask-list")?.toggleAttribute("inert", true);
+  return true;
+}
+
+function applyMaximizedTaskScrollDelta(delta) {
+  if (!isTaskMaximized() || !Number.isFinite(delta) || Math.abs(delta) < 0.01) return false;
+  const item = list?.querySelector(`.task-item[data-id="${CSS.escape(maximizedTaskView.taskId)}"]`);
+  const slot = item?.querySelector(":scope > .task-card-surface .task-menu-member-front > .task-menu-widget-slot");
+  if (slot instanceof HTMLElement) {
+    const maxTop = Math.max(0, slot.scrollHeight - slot.clientHeight);
+    slot.scrollTop = Math.max(0, Math.min(maxTop, slot.scrollTop + delta));
+    saveTaskWidgetFrameScrollPosition(slot);
+  }
+  return true;
 }
 
 function closeContextMenusOutsideFocus(target) {
+  if (activeContentLinkEditor && !activeContentLinkEditor.element.contains(target)) {
+    closeContentLinkEditor(false);
+  }
   if (activeTaskContextMenu && !isTaskContextMenuFamilyTarget(target)) {
     closeTaskContextMenu();
   }
@@ -7501,6 +9265,11 @@ function positionTaskSubContextMenu(menu, parentButton) {
 
 function setFocusedTask(categoryId, taskId, options = {}) {
   if (!categoryId || !taskId) return;
+  const activeSubtaskInput = document.activeElement?.matches?.(".subtask-form input")
+    ? document.activeElement
+    : null;
+  const activeSubtaskTaskId = activeSubtaskInput?.closest(".task-item")?.dataset.id || "";
+  if (activeSubtaskInput && activeSubtaskTaskId !== taskId) activeSubtaskInput.blur();
   const shouldSnapCamera = options.snapCamera !== false;
   if (categoryRailReturnTarget && categoryRailReturnTarget.categoryId !== categoryId) {
     categoryRailReturnTarget = null;
@@ -7570,6 +9339,9 @@ function resetTaskDeckCamera() {
   setDeferredBottomScrollGap(0);
   setMobileCategoryTitlePull(0);
   mobileTaskDeckLastScrollTop = 0;
+  dsmProjection = null;
+  mobileIndentAlignmentTaskId = "";
+  mobileIndentFocusPriorityTaskId = "";
   resetTaskPaneScrollPosition({ horizontal: true });
 }
 
@@ -8060,6 +9832,19 @@ function getFirstVisibleTask(tasks) {
 function handleTaskNavigationKey(event) {
   if (keyboardMoveState) return false;
   if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Delete"].includes(event.key)) return false;
+  if (
+    ["ArrowUp", "ArrowDown"].includes(event.key) &&
+    event.target instanceof Element &&
+    event.target.matches(".mobile-task-card-toggle.task-card-state-iws")
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    event.target.indexedWheelSelector?.stepBy(event.key === "ArrowUp" ? -1 : 1, {
+      autoDismissAfterSettle: true,
+      autoDismissDelay: 100
+    });
+    return true;
+  }
   if (handleNewTaskEnterWheelNavigationKey(event)) return true;
   if (handleCategoryTitleRowNavigationKey(event)) return true;
   if (handleTaskMenuRibbonNavigationKey(event)) return true;
@@ -8070,6 +9855,12 @@ function handleTaskNavigationKey(event) {
     !event.metaKey &&
     (event.key === "ArrowLeft" || event.key === "ArrowRight");
   if (!isModifiedHorizontalNavigation && (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) return false;
+  if (isTaskMaximized() && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    applyMaximizedTaskScrollDelta(event.key === "ArrowDown" ? 44 : -44);
+    return true;
+  }
   if (handleEmptyActiveBucketTaskInputDown(event)) return true;
   if (handleArrowNavigableTextInputKey(event)) return true;
   if (isEditingModeActive(event.target)) return false;
@@ -8369,6 +10160,10 @@ function isEditingModeActive(targetElement = document.activeElement) {
 }
 
 function getVisibleTaskItems() {
+  if (isTaskMaximized()) {
+    const item = list.querySelector(`.task-item[data-id="${CSS.escape(maximizedTaskView.taskId)}"]`);
+    return item ? [item] : [];
+  }
   return [...list.querySelectorAll(".task-item")].filter((item) => {
     const rect = item.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
@@ -8483,7 +10278,21 @@ class TaskArrowNavigableElement extends OrganizableItemArrowNavigableElement {
   focus() {
     document.activeElement?.blur?.();
     setFocusedTask(this.categoryId, this.taskId);
+    requestAnimationFrame(() => rootTaskThroughDsm(this.taskId, "arrow-navigation"));
   }
+}
+
+function rootTaskThroughDsm(taskId, source = "navigation") {
+  if (!taskId || isReservedCategoryActive()) return false;
+  if (!dsmProjection || dsmProjection.categoryId !== appState.activeCategoryId) updateTaskWidgetFrameBounds();
+  const task = dsmProjection?.tasks.find((entry) => entry.id === taskId);
+  if (!task) {
+    const nestedItem = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`);
+    if (!nestedItem) return false;
+    const topDelta = nestedItem.getBoundingClientRect().top - dsmProjection.deckTop;
+    return animateDsmTimelineTo(getStoredDsmTimelinePosition() + topDelta, { source });
+  }
+  return animateDsmTimelineTo(task.timelineStart, { source });
 }
 
 class ArchiveArrowNavigableElement extends ArrowNavigableElement {
@@ -8917,8 +10726,10 @@ function handleFocusedElementLeftNavigation() {
     return;
   }
 
+  if (isTaskMaximized(taskId)) return;
+
   if (task.notesOpen) {
-    handleFocusedElementExpansion(false);
+    handleFocusedElementExpansion(false, { source: "left-arrow-task" });
     return;
   }
 
@@ -8971,7 +10782,8 @@ function handleTaskMenuRibbonNavigationKey(event) {
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "ArrowLeft" && getTaskMenuHeaderKind(effectiveHeader) === "notes") {
-      handleFocusedElementExpansion(false);
+      if (isTaskMaximized(taskId)) return true;
+      handleFocusedElementExpansion(false, { source: "left-arrow-menu-header" });
       return true;
     }
     const nextHeader = focusAdjacentTaskMenuHeader(taskItem, effectiveHeader, event.key === "ArrowRight" ? 1 : -1);
@@ -9101,6 +10913,18 @@ function handleFocusedElementExpansion(shouldExpand, options = {}) {
     }
     return;
   }
+  const transitionSource = options.source || "keyboard-expansion";
+  recordDsmStructuralEvent("navigation-structural-before", taskId, {
+    source: transitionSource,
+    shouldExpand,
+    rebaseRequested: true
+  });
+  const rebaseAccepted = rebaseTopRootedTaskForStructuralChange(taskId);
+  recordDsmStructuralEvent("navigation-structural-after-rebase", taskId, {
+    source: transitionSource,
+    shouldExpand,
+    rebaseAccepted
+  });
   task.notesOpen = shouldExpand;
   if (shouldExpand && task.notesFieldOpen === undefined) {
     task.notesFieldOpen = Boolean(task.notes);
@@ -9110,6 +10934,16 @@ function handleFocusedElementExpansion(shouldExpand, options = {}) {
     task.activeTaskMenu = "notes";
   }
   saveViewAndRender();
+  recordDsmStructuralEvent("navigation-structural-after-render", taskId, {
+    source: transitionSource,
+    shouldExpand
+  });
+  requestAnimationFrame(() => {
+    recordDsmStructuralEvent("navigation-structural-after-projection", taskId, {
+      source: transitionSource,
+      shouldExpand
+    });
+  });
   if (shouldExpand && options.focusMenuHeader) {
     requestAnimationFrame(() => {
       const taskItem = list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`);
@@ -9253,6 +11087,13 @@ function getTaskMenuWidgetControls(widget) {
 function setTaskMenuWidgetMode(widget, mode = "static") {
   if (!(widget instanceof Element)) return;
   const isEditing = mode === "edit";
+  if (
+    !isEditing &&
+    IndexedWheelSelector.activeInstance?.element &&
+    widget.contains(IndexedWheelSelector.activeInstance.element)
+  ) {
+    IndexedWheelSelector.activeInstance.destroyOverlay();
+  }
   widget.dataset.taskMenuMode = isEditing ? "edit" : "static";
   if (widget.classList.contains("date-time-picker")) {
     widget.dataset.datetimeCommitEnabled = String(isEditing);
@@ -9334,6 +11175,12 @@ function setTaskMenuFrontHeader(taskItem, header, mode = "static") {
   if (!(taskItem instanceof Element) || !(surface instanceof Element)) return false;
   const row = taskItem.querySelector(":scope > .task-card-surface .task-menu-tabs");
   if (!row?.contains(surface)) return false;
+  const nextKind = getTaskMenuHeaderKind(header);
+  const category = getTaskCategoryFromElement(taskItem);
+  const task = findTask(category?.tasks || [], taskItem.dataset.id);
+  if (task && getTaskActiveMenuKind(task) !== nextKind) {
+    rebaseTopRootedTaskForStructuralChange(task.id);
+  }
   row.querySelectorAll(".task-menu-header-front, .task-menu-header-tag, .task-menu-header-datetime, .task-menu-header-editing").forEach((element) => {
     element.classList.remove(
       "task-menu-header-front",
@@ -9344,7 +11191,7 @@ function setTaskMenuFrontHeader(taskItem, header, mode = "static") {
     element.removeAttribute("aria-expanded");
   });
   surface.classList.add("task-menu-header-front");
-  rememberTaskActiveMenu(taskItem, getTaskMenuHeaderKind(header));
+  rememberTaskActiveMenu(taskItem, nextKind);
   applyTaskMenuMemberMode(taskItem, surface, mode);
   return true;
 }
@@ -9484,7 +11331,9 @@ function activateTaskMenuHeader(header, taskItem = header?.closest(".task-item")
       openDateTimePicker(taskItem, "date");
     } else {
       setTaskMenuWidgetMode(activeDateTimePicker, "edit");
-      requestAnimationFrame(() => focusFirstTaskMenuWidgetControl(taskItem));
+      if (!isMobileCategoryRail()) {
+        requestAnimationFrame(() => focusFirstTaskMenuWidgetControl(taskItem));
+      }
     }
     return true;
   }
@@ -10115,6 +11964,7 @@ function handleKeyboardMoveTargetHorizontalNavigation(shouldExpand) {
 
 function setKeyboardMoveTargetExpansion(task, shouldExpand) {
   if (!task || task.notesOpen === shouldExpand) return;
+  rebaseTopRootedTaskForStructuralChange(task.id);
   task.notesOpen = shouldExpand;
   if (shouldExpand && task.notesFieldOpen === undefined) {
     task.notesFieldOpen = Boolean(task.notes);
@@ -11074,7 +12924,8 @@ class SubjectLine {
 
     const title = document.createElement("span");
     title.className = `task-title${this.task.title ? "" : " empty"}`;
-    title.textContent = this.task.title || "task name...";
+    if (this.task.title) appendFormattedInline(title, this.task.title);
+    else title.textContent = "task name...";
 
     const titleLine = document.createElement("div");
     titleLine.className = "task-title-line";
@@ -11234,7 +13085,7 @@ class TabMenuMember {
   }
 }
 
-class NotesTabMenuMember extends TabMenuMember {
+class DocTabMenuMember extends TabMenuMember {
   constructor(task, category, section) {
     super(task, category);
     this.section = section || getTaskNoteSections(task)[0];
@@ -11294,7 +13145,7 @@ class TabMenu {
     this.favoriteButton = favoriteButton;
     this.pillPinButton = pillPinButton;
     this.members = getTaskTabMenuMembers(task).map((member) => {
-      if (member.type === "notes") return new NotesTabMenuMember(task, category, member);
+      if (member.type === "notes") return new DocTabMenuMember(task, category, member);
       if (member.type === "datetime") return new DateTimeTabMenuMember(task, category);
       if (member.type === "tag") return new TagsTabMenuMember(task, category);
       return new AddTabMenuMember(task, category);
@@ -11445,12 +13296,15 @@ function createTaskElement(task, category = getActiveCategory(), depth = 0, pare
   contextButton.setAttribute("aria-expanded", "false");
 
   const mobileCardToggle = document.createElement("button");
-  mobileCardToggle.className = `mobile-task-card-toggle${task.notesOpen ? " open" : ""}`;
+  const taskCardState = isTaskMaximized(task.id) ? "maximized" : task.notesOpen ? "open" : "closed";
+  mobileCardToggle.className = `mobile-task-card-toggle task-card-state-iws ${taskCardState}`;
   mobileCardToggle.type = "button";
-  mobileCardToggle.dataset.action = "toggle-notes";
-  mobileCardToggle.innerHTML = iconSvg("chevron-down");
-  mobileCardToggle.setAttribute("aria-label", task.notesOpen ? "Collapse task" : "Expand task");
+  mobileCardToggle.dataset.action = "task-card-state";
+  mobileCardToggle.dataset.taskCardState = taskCardState;
+  mobileCardToggle.innerHTML = getTaskCardStateIconMarkup(taskCardState);
+  mobileCardToggle.setAttribute("aria-label", `Task display state: ${taskCardState}`);
   mobileCardToggle.setAttribute("aria-expanded", String(Boolean(task.notesOpen)));
+  if (taskCardStateWheelReady) attachTaskCardStateWheel(mobileCardToggle, category, task.id);
 
   const mobileNestToggle = document.createElement("button");
   mobileNestToggle.className = `mobile-task-nest-toggle mobile-task-nest-indicator${
@@ -11509,12 +13363,12 @@ function createTaskNotesMenuTab(task, section = getTaskNoteSections(task)[0]) {
   tab.dataset.pillKind = "notes";
   tab.dataset.noteSectionId = section.id;
   tab.dataset.taskMenuKind = sectionKind;
-  tab.setAttribute("aria-label", "Edit notes content");
+  tab.setAttribute("aria-label", "Edit document content");
   tab.setAttribute("aria-selected", "true");
-  tab.title = section.title || "Notes";
+  tab.title = section.title || "Doc";
   tab.innerHTML = iconSvg("message");
   const label = document.createElement("span");
-  label.textContent = section.title || "notes";
+  label.textContent = section.title || "doc";
   tab.append(label);
   if (section.content) tab.classList.add("task-menu-tab-populated");
   return tab;
@@ -11758,7 +13612,10 @@ function mountTaskMenuWidget(slot, widget, taskId, kind, mode = "static") {
   slot.replaceChildren(widget);
   slot.dataset.taskMenuKind = kind || "";
   if (!slot.dataset.widgetScrollListenerAttached) {
-    slot.addEventListener("scroll", () => saveTaskWidgetFrameScrollPosition(slot), { passive: true });
+    slot.addEventListener("scroll", () => {
+      if (reconcileDsmCaretWidgetScroll(slot)) return;
+      saveTaskWidgetFrameScrollPosition(slot);
+    }, { passive: true });
     slot.dataset.widgetScrollListenerAttached = "true";
   }
   scheduleTaskWidgetFrameBounds();
@@ -11800,14 +13657,12 @@ function createTaskNotesWidget(task, section = getTaskNoteSections(task)[0]) {
     notes.dataset.noteSectionId = sectionId;
     const notesShouldEdit = !isMobileCategoryRail() ||
       (taskEditModeState?.taskId === task.id && taskEditModeState?.feature === "content");
-    notes.contentEditable = notesShouldEdit ? "plaintext-only" : "false";
-    notes.dataset.editContentEditable = "plaintext-only";
-    if (!notesShouldEdit) notes.tabIndex = -1;
-    notes.role = "textbox";
-    notes.setAttribute("aria-multiline", "true");
-    notes.setAttribute("aria-label", "Edit content");
-    disableMobileAutofill(notes);
-    notes.spellcheck = false;
+    configureContentEditingSurface(notes, {
+      editable: notesShouldEdit,
+      multiline: true,
+      kind: "notes",
+      ariaLabel: "Edit content"
+    });
     notes.textContent = sectionContent;
     contentEditor.append(contentRender, notes);
     notesSummary.append(contentEditor);
@@ -11850,7 +13705,7 @@ function createTaskAddMenuWidget(task) {
   addNotes.dataset.memberType = "notes";
   addNotes.innerHTML = iconSvg("message");
   const label = document.createElement("span");
-  label.textContent = "notes";
+  label.textContent = "doc";
   addNotes.append(label);
   addNotes.addEventListener("click", (event) => {
     event.preventDefault();
@@ -12783,6 +14638,7 @@ function toggleTaskNotes(category, taskId, anchorElement = null) {
   }
   const taskBeforeToggle = findTask(category?.tasks || [], taskId);
   const shouldExpand = !taskBeforeToggle?.notesOpen;
+  rebaseTopRootedTaskForStructuralChange(taskId);
   updateTask(category, taskId, (task) => {
     pendingMobileTaskCameraBehavior = "auto";
     if (task.notesOpen) {
@@ -12803,6 +14659,7 @@ function toggleTaskNotes(category, taskId, anchorElement = null) {
 
 function toggleTaskChildren(category, taskId) {
   let rememberedChildTaskId = "";
+  rebaseTopRootedTaskForStructuralChange(taskId);
   updateTask(category, taskId, (task) => {
     pendingMobileTaskCameraBehavior = "auto";
     if (task.childrenOpen) {
@@ -13819,6 +15676,7 @@ function shouldDelayNativeTextFocus(target) {
 }
 
 function toggleTaskNotesField(category, taskId) {
+  rebaseTopRootedTaskForStructuralChange(taskId);
   updateTask(category, taskId, (task) => {
     if (task.notesFieldOpen !== false) {
     }
@@ -13828,6 +15686,7 @@ function toggleTaskNotesField(category, taskId) {
 }
 
 function openTaskNotesField(category, taskId, event = null) {
+  rebaseTopRootedTaskForStructuralChange(taskId);
   taskEditModeState = { categoryId: category.id, taskId, feature: "content" };
   const requestedSectionId = event?.target?.closest?.("[data-note-section-id]")?.dataset.noteSectionId || "";
   updateTask(category, taskId, (task) => {
@@ -13853,6 +15712,7 @@ function openTaskNotesField(category, taskId, event = null) {
     }
     resizeNotesField(notes);
     queueTaskMenuFrameReveal(notes.closest(".task-item"), notes);
+    queueMobileNotesCaretReveal(notes, "mobile-notes-tap");
   });
 }
 
@@ -13872,6 +15732,7 @@ function startTaskEdit(taskId, titleElement, event) {
     allowEmpty: true,
     emptyText: "task name...",
     caretClientX: event?.clientX,
+    caretClientY: event?.clientY,
     holdFocusWhenDebugging: true,
     onFinish: () => {
       if (taskEditModeState?.taskId === taskId && taskEditModeState.feature === "subject") {
@@ -14577,22 +16438,25 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
     const previousGrid = createCalendarGridClone(offsetCalendarMonth(source, -1));
     const nextGrid = createCalendarGridClone(offsetCalendarMonth(source, 1));
     calendarSection.append(previousGrid, nextGrid);
-    previousGrid.style.top = `${grid.offsetTop}px`;
-    nextGrid.style.top = `${grid.offsetTop}px`;
+    const gridRect = grid.getBoundingClientRect();
+    [previousGrid, nextGrid].forEach((previewGrid) => {
+      previewGrid.style.top = `${grid.offsetTop}px`;
+      previewGrid.style.height = `${gridRect.height}px`;
+    });
     calendarGesturePreview = { previousGrid, nextGrid };
     updateCalendarGesturePreview(0, false);
   };
 
   const updateCalendarGesturePreview = (offset, animate) => {
     if (!calendarGesturePreview) return;
-    const height = grid.getBoundingClientRect().height;
-    const previousHeight = calendarGesturePreview.previousGrid.getBoundingClientRect().height;
+    const width = grid.getBoundingClientRect().width;
+    const previousWidth = calendarGesturePreview.previousGrid.getBoundingClientRect().width;
     [grid, calendarGesturePreview.previousGrid, calendarGesturePreview.nextGrid].forEach((target) => {
       target.classList.toggle("gliding", animate);
     });
-    grid.style.transform = `translateY(${offset}px)`;
-    calendarGesturePreview.previousGrid.style.transform = `translateY(${offset - previousHeight}px)`;
-    calendarGesturePreview.nextGrid.style.transform = `translateY(${offset + height}px)`;
+    grid.style.transform = `translateX(${offset}px)`;
+    calendarGesturePreview.previousGrid.style.transform = `translateX(${offset - previousWidth}px)`;
+    calendarGesturePreview.nextGrid.style.transform = `translateX(${offset + width}px)`;
   };
 
   const clearCalendarGesturePreview = () => {
@@ -14605,14 +16469,14 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
 
   const settleCalendarGesturePreview = (direction) => {
     if (!calendarGesturePreview) return;
-    const currentHeight = grid.getBoundingClientRect().height;
-    const previousHeight = calendarGesturePreview.previousGrid.getBoundingClientRect().height;
+    const currentWidth = grid.getBoundingClientRect().width;
+    const previousWidth = calendarGesturePreview.previousGrid.getBoundingClientRect().width;
     [grid, calendarGesturePreview.previousGrid, calendarGesturePreview.nextGrid].forEach((target) => {
       target.classList.add("gliding");
     });
-    grid.style.transform = `translateY(${direction === 1 ? -currentHeight : direction === -1 ? currentHeight : 0}px)`;
-    calendarGesturePreview.previousGrid.style.transform = `translateY(${direction === -1 ? 0 : -previousHeight}px)`;
-    calendarGesturePreview.nextGrid.style.transform = `translateY(${direction === 1 ? 0 : currentHeight}px)`;
+    grid.style.transform = `translateX(${direction === 1 ? -currentWidth : direction === -1 ? currentWidth : 0}px)`;
+    calendarGesturePreview.previousGrid.style.transform = `translateX(${direction === -1 ? 0 : -previousWidth}px)`;
+    calendarGesturePreview.nextGrid.style.transform = `translateX(${direction === 1 ? 0 : currentWidth}px)`;
   };
 
   const getFocusSection = (target = document.activeElement) => {
@@ -14852,22 +16716,26 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
       startX: event.clientX,
       startY: event.clientY,
       offset: 0,
-      dragging: false
+      dragging: false,
+      moved: false
     };
   });
   calendarSection.addEventListener("pointermove", (event) => {
     if (!calendarGesture || calendarGesture.pointerId !== event.pointerId) return;
     const deltaX = event.clientX - calendarGesture.startX;
     const deltaY = event.clientY - calendarGesture.startY;
-    if (Math.abs(deltaY) > Math.abs(deltaX) && Math.abs(deltaY) > 8) {
+    if (Math.hypot(deltaX, deltaY) >= mobileTapGestureThreshold) {
+      calendarGesture.moved = true;
+    }
+    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 8) {
       event.preventDefault();
       if (!calendarGesture.dragging) {
         calendarGesture.dragging = true;
         prepareCalendarGesturePreview();
         calendarSection.setPointerCapture?.(event.pointerId);
       }
-      calendarGesture.offset = deltaY;
-      updateCalendarGesturePreview(deltaY, false);
+      calendarGesture.offset = deltaX;
+      updateCalendarGesturePreview(deltaX, false);
     }
   });
   const finishCalendarGesture = (event) => {
@@ -14875,16 +16743,22 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
     const deltaX = event.clientX - calendarGesture.startX;
     const deltaY = event.clientY - calendarGesture.startY;
     const wasDragging = calendarGesture.dragging;
+    const wasScrollGesture = calendarGesture.moved ||
+      Math.hypot(deltaX, deltaY) >= mobileTapGestureThreshold;
     calendarGesture = null;
-    if (!wasDragging) {
+    if (!wasDragging && !wasScrollGesture) {
       const day = document.elementFromPoint(event.clientX, event.clientY)?.closest?.(".date-time-calendar-day");
       if (day?.dataset.dateValue && selectCalendarDate(day.dataset.dateValue)) {
         suppressCalendarClickUntil = performance.now() + 400;
       }
       return;
     }
-    const changesMonth = Math.abs(deltaY) >= 32 && Math.abs(deltaY) > Math.abs(deltaX);
-    const direction = changesMonth ? (deltaY < 0 ? 1 : -1) : 0;
+    if (!wasDragging) {
+      suppressCalendarClickUntil = performance.now() + 400;
+      return;
+    }
+    const changesMonth = Math.abs(deltaX) >= 32 && Math.abs(deltaX) > Math.abs(deltaY);
+    const direction = changesMonth ? (deltaX < 0 ? 1 : -1) : 0;
     settleCalendarGesturePreview(direction);
     if (changesMonth) suppressCalendarClickUntil = performance.now() + 400;
     window.setTimeout(() => {
@@ -15105,7 +16979,8 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
       openOnDrag: !isMobile,
       autoDismissAfterSettle: !isMobile,
       autoDismissDelay: isMobile ? 360 : 2000,
-      wheelThreshold: isMobile ? 72 : 118
+      wheelThreshold: isMobile ? 72 : 118,
+      canManipulate: () => picker.dataset.taskMenuMode === "edit"
     });
     input.indexedWheelSelector = selector;
     input.addEventListener("focus", () => {
@@ -15114,6 +16989,7 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
       }
     });
     input.addEventListener("wheel", (event) => {
+      if (!selector.isManipulationEnabled()) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -15121,6 +16997,7 @@ function openDateTimePicker(taskItem, initialFocus = "date", options = {}) {
     }, { capture: true, passive: false });
     input.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      if (!selector.isManipulationEnabled()) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -15677,6 +17554,8 @@ class IndexedWheelSelector {
     this.onSettle = options.onSettle;
     this.onTap = options.onTap;
     this.onDragEnd = options.onDragEnd;
+    this.renderValue = options.renderValue;
+    this.canManipulate = options.canManipulate;
     this.loop = Boolean(options.loop);
     this.boundedDisplay = Boolean(options.boundedDisplay);
     this.openOnDrag = Boolean(options.openOnDrag);
@@ -15720,6 +17599,7 @@ class IndexedWheelSelector {
   handlePointerDown(event) {
     if (event.button !== 0 && event.pointerType !== "touch") return;
     if (!this.values.length) return;
+    if (!this.isManipulationEnabled(event)) return;
     if (IndexedWheelSelector.activeInstance?.pinnedOpen && IndexedWheelSelector.activeInstance !== this) {
       event.preventDefault();
       event.stopPropagation();
@@ -15745,6 +17625,10 @@ class IndexedWheelSelector {
     document.addEventListener("pointermove", this.handlePointerMove, { passive: false });
     document.addEventListener("pointerup", this.handlePointerUp, { once: true });
     document.addEventListener("pointercancel", this.handlePointerUp, { once: true });
+  }
+
+  isManipulationEnabled(event = null) {
+    return this.canManipulate ? this.canManipulate(event, this) !== false : true;
   }
 
   handlePointerMove(event) {
@@ -15983,10 +17867,13 @@ class IndexedWheelSelector {
   rebuildItems() {
     if (!this.overlay) return;
     this.overlay.replaceChildren();
-    this.items = this.values.map((value) => {
+    this.items = this.values.map((value, index) => {
       const item = document.createElement("span");
       item.className = "indexed-wheel-item";
-      item.textContent = value;
+      const renderedValue = this.renderValue?.(value, index);
+      if (renderedValue instanceof Node) item.append(renderedValue);
+      else if (typeof renderedValue === "string") item.innerHTML = renderedValue;
+      else item.textContent = value;
       this.overlay.append(item);
       return item;
     });
@@ -16197,6 +18084,8 @@ newTaskEnterWheelReady = true;
 refreshNewTaskEnterControls();
 categorySortingWheelReady = true;
 renderCategorySortingPanel();
+taskCardStateWheelReady = true;
+attachTaskCardStateWheels();
 window.addEventListener("resize", () => {
   const openPanel = categoryTitlePilltabs?.querySelector("[data-category-pilltab-panel]:not([hidden])");
   if (openPanel) alignCategoryPilltabPanel(openPanel);
@@ -16501,11 +18390,15 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
   const generation = inlineEditGeneration;
   let finished = false;
   const originalText = currentValue || "";
+  const layoutTaskId = target.closest(".task-item")?.dataset.id || "";
+  if (layoutTaskId) recordSubjectLayoutDebugFrame("subject-edit-before", layoutTaskId);
 
   target.textContent = originalText;
-  target.contentEditable = "plaintext-only";
-  target.role = "textbox";
-  target.spellcheck = false;
+  configureContentEditingSurface(target, {
+    multiline: false,
+    kind: "subject",
+    ariaLabel: "Edit task subject"
+  });
   target.classList.add("title-editing");
   target.classList.toggle("empty", false);
 
@@ -16518,9 +18411,11 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
     saveButton.innerHTML = iconSvg("check");
     target.after(saveButton);
   }
+  if (layoutTaskId) recordSubjectLayoutDebugFrame("subject-edit-dom-installed", layoutTaskId);
 
   const finish = (shouldSave, finishOptions = {}) => {
     if (finished) return;
+    if (layoutTaskId) recordSubjectLayoutDebugFrame(`subject-edit-finish-${finishOptions.reason || "unspecified"}`, layoutTaskId);
     finished = true;
 
     const value = target.textContent.trim();
@@ -16531,6 +18426,7 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
     flushCloudSave();
 
     const completeRender = () => {
+      if (layoutTaskId) recordSubjectLayoutDebugFrame("subject-edit-before-restore", layoutTaskId);
       saveButton?.remove();
       const activeElement = document.activeElement;
       const focusMovedToEditor =
@@ -16545,11 +18441,13 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
 
       if (generation === inlineEditGeneration && !focusMovedToEditor) {
         render();
+        requestAnimationFrame(() => recordSubjectLayoutDebugFrame("subject-edit-after-render", layoutTaskId));
         notifyFinished();
         return;
       }
 
       restoreTaskTitleText(target, shouldKeepValue ? value : originalText, options);
+      requestAnimationFrame(() => recordSubjectLayoutDebugFrame("subject-edit-after-restore", layoutTaskId));
       notifyFinished();
     };
 
@@ -16572,6 +18470,7 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
   });
 
   target.addEventListener("keydown", function handleKeydown(event) {
+    if (event.defaultPrevented || event.inlineCommandPaletteHandled) return;
     if (event.key === "Enter") {
       event.preventDefault();
       finish(true, { reason: "enter" });
@@ -16596,24 +18495,44 @@ function startTaskTitleEdit(target, currentValue, onSave, options = {}) {
     document.execCommand("insertText", false, text.replace(/\s+/g, " "));
   });
 
-  target.addEventListener("blur", () => {
+  const handleTitleBlur = () => {
     if (options.holdFocusWhenDebugging && isTitleFocusHoldActive()) return;
+    if (activeTaskContextMenu?.insertionField === target) {
+      window.setTimeout(() => target.addEventListener("blur", handleTitleBlur, { once: true }), 0);
+      return;
+    }
+    if (activeContentLinkEditor?.field === target) {
+      window.setTimeout(() => target.addEventListener("blur", handleTitleBlur, { once: true }), 0);
+      return;
+    }
     finish(true, { deferRender: true, reason: "blur" });
-  }, { once: true });
+  };
+  target.addEventListener("blur", handleTitleBlur, { once: true });
 
   focusWithoutScrolling(target);
   if (Number.isFinite(options.caretClientX)) {
-    setContentEditableCaretFromPoint(target, options.caretClientX);
+    setContentEditableCaretFromPoint(target, options.caretClientX, options.caretClientY);
   } else {
     selectContentEditableText(target);
+  }
+  if (layoutTaskId) {
+    recordSubjectLayoutDebugFrame("subject-edit-focused", layoutTaskId);
+    requestAnimationFrame(() => recordSubjectLayoutDebugFrame("subject-edit-layout-settled", layoutTaskId));
   }
 }
 
 function restoreTaskTitleText(target, value, options = {}) {
   target.removeAttribute("contenteditable");
   target.removeAttribute("role");
+  target.removeAttribute("aria-label");
+  target.removeAttribute("aria-multiline");
+  delete target.dataset.editContentEditable;
+  delete target.dataset.contentEditingSurface;
+  delete target.dataset.contentKind;
   target.classList.remove("title-editing");
-  target.textContent = value || options.emptyText || "";
+  target.textContent = "";
+  if (value) appendFormattedInline(target, value);
+  else target.textContent = options.emptyText || "";
   target.classList.toggle("empty", Boolean(options.emptyText && !value));
 }
 
@@ -16628,7 +18547,7 @@ function selectContentEditableText(element) {
 function setContentEditableCaretFromPoint(element, clientX, clientY = null) {
   const rect = element.getBoundingClientRect();
   const caretClientY = Number.isFinite(clientY) ? clientY : rect.top + rect.height / 2;
-  const range =
+  let range =
     document.caretRangeFromPoint?.(clientX, caretClientY) ||
     (() => {
       const position = document.caretPositionFromPoint?.(clientX, caretClientY);
@@ -16639,8 +18558,33 @@ function setContentEditableCaretFromPoint(element, clientX, clientY = null) {
     })();
 
   if (!range || !element.contains(range.startContainer)) {
-    selectContentEditableText(element);
-    return;
+    const textNode = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+    if (!textNode) {
+      selectContentEditableText(element);
+      return;
+    }
+    let nearestOffset = textNode.textContent?.length || 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    const textLength = textNode.textContent?.length || 0;
+    for (let offset = 0; offset <= textLength; offset += 1) {
+      const probe = document.createRange();
+      if (offset < textLength) {
+        probe.setStart(textNode, offset);
+        probe.setEnd(textNode, offset + 1);
+      } else {
+        probe.setStart(textNode, Math.max(0, textLength - 1));
+        probe.setEnd(textNode, textLength);
+      }
+      const probeRect = probe.getBoundingClientRect();
+      const probeX = offset < textLength ? probeRect.left : probeRect.right;
+      const distance = Math.abs(probeX - clientX);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestOffset = offset;
+      }
+    }
+    range = document.createRange();
+    range.setStart(textNode, nearestOffset);
   }
 
   range.collapse(true);
@@ -16826,6 +18770,131 @@ function getContentFieldValue(field) {
   return field?.textContent || "";
 }
 
+function configureContentEditingSurface(field, options = {}) {
+  if (!(field instanceof HTMLElement)) return field;
+  const editable = options.editable !== false;
+  field.contentEditable = editable ? "plaintext-only" : "false";
+  field.dataset.editContentEditable = "plaintext-only";
+  field.dataset.contentEditingSurface = options.multiline === false ? "singleline" : "multiline";
+  if (options.kind) field.dataset.contentKind = options.kind;
+  if (!editable) field.tabIndex = -1;
+  else field.removeAttribute("tabindex");
+  field.role = "textbox";
+  field.setAttribute("aria-multiline", String(options.multiline !== false));
+  field.setAttribute("aria-label", options.ariaLabel || "Edit content");
+  disableMobileAutofill(field);
+  field.spellcheck = false;
+  return field;
+}
+
+function getContentFieldSelection(field) {
+  const content = getContentFieldValue(field);
+  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
+    const start = clampContentCaret(field.selectionStart ?? content.length, content);
+    const end = clampContentCaret(field.selectionEnd ?? start, content);
+    return { start: Math.min(start, end), end: Math.max(start, end) };
+  }
+  if (!(field instanceof Element)) return { start: content.length, end: content.length };
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !field.contains(selection.anchorNode)) {
+    const caret = getContentFieldCaret(field);
+    return { start: caret, end: caret };
+  }
+  const range = selection.getRangeAt(0);
+  const startRange = document.createRange();
+  startRange.selectNodeContents(field);
+  startRange.setEnd(range.startContainer, range.startOffset);
+  const endRange = document.createRange();
+  endRange.selectNodeContents(field);
+  endRange.setEnd(range.endContainer, range.endOffset);
+  const start = clampContentCaret(startRange.toString().length, content);
+  const end = clampContentCaret(endRange.toString().length, content);
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
+
+function replaceContentFieldSelection(field, replacement, selection = getContentFieldSelection(field)) {
+  if (!(field instanceof Element)) return false;
+  const content = getContentFieldValue(field);
+  const start = clampContentCaret(selection.start, content);
+  const end = clampContentCaret(selection.end, content);
+  const nextValue = `${content.slice(0, start)}${replacement}${content.slice(end)}`;
+  setContentFieldValue(field, nextValue);
+  setContentFieldCaret(field, start + replacement.length);
+  field.dispatchEvent(new InputEvent("input", {
+    bubbles: true,
+    inputType: "insertText",
+    data: replacement
+  }));
+  return true;
+}
+
+function normalizeContentLinkHref(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return "";
+  const candidate = /^[a-z][a-z\d+.-]*:/iu.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const url = new URL(candidate);
+    return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function insertContentLink(field) {
+  if (!(field instanceof HTMLElement)) return false;
+  const selection = getContentFieldSelection(field);
+  const content = getContentFieldValue(field);
+  const selectedText = content.slice(selection.start, selection.end);
+  closeContentLinkEditor(false);
+
+  const editor = document.createElement("form");
+  editor.className = "app-context-menu content-link-editor";
+  editor.innerHTML = `
+    <label class="sr-only" for="content-link-url">Link URL</label>
+    <input id="content-link-url" type="text" inputmode="url" autocomplete="url" spellcheck="false" value="https://" aria-label="Link URL">
+    <button type="submit" aria-label="Insert link">${iconSvg("check")}</button>
+  `;
+  const input = editor.querySelector("input");
+  const finish = (shouldInsert) => {
+    if (activeContentLinkEditor?.element !== editor) return false;
+    const href = shouldInsert ? normalizeContentLinkHref(input.value) : "";
+    activeContentLinkEditor = null;
+    editor.remove();
+    focusWithoutScrolling(field);
+    if (!href) {
+      setContentFieldCaret(field, selection.end);
+      return false;
+    }
+    const label = selectedText || href.replace(/^https?:\/\//u, "");
+    return replaceContentFieldSelection(field, `[${label}](${href})`, selection);
+  };
+  editor.addEventListener("submit", (event) => {
+    event.preventDefault();
+    finish(true);
+  });
+  editor.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    finish(false);
+  });
+  editor.addEventListener("pointerdown", (event) => event.stopPropagation());
+  document.body.append(editor);
+  const fieldRect = field.getBoundingClientRect();
+  const editorRect = editor.getBoundingClientRect();
+  const viewportBottom = getVisualViewportBottom();
+  editor.style.left = `${Math.max(8, Math.min(window.innerWidth - editorRect.width - 8, fieldRect.left))}px`;
+  editor.style.top = `${Math.max(8, Math.min(viewportBottom - editorRect.height - 8, fieldRect.bottom + 5))}px`;
+  activeContentLinkEditor = { element: editor, field, finish };
+  focusWithoutScrolling(input);
+  input.setSelectionRange(input.value.length, input.value.length);
+  return true;
+}
+
+function closeContentLinkEditor(shouldInsert = false) {
+  return activeContentLinkEditor?.finish?.(shouldInsert) || false;
+}
+
 function preserveDesktopTerminalNotesLine(event) {
   if (isMobileCategoryRail()) return false;
   if (!["deleteContentBackward", "deleteWordBackward"].includes(event.inputType)) return false;
@@ -16896,6 +18965,26 @@ function setContentFieldCaret(field, caret) {
   const range = document.createRange();
   range.setStart(position.node, position.offset);
   range.collapse(true);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function setContentFieldSelection(field, start, end = start) {
+  const content = getContentFieldValue(field);
+  const nextStart = clampContentCaret(start, content);
+  const nextEnd = clampContentCaret(end, content);
+  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
+    field.setSelectionRange(nextStart, nextEnd);
+    return;
+  }
+  if (!(field instanceof Element)) return;
+
+  const startPosition = getTextNodePositionForOffset(field, nextStart);
+  const endPosition = getTextNodePositionForOffset(field, nextEnd);
+  const range = document.createRange();
+  range.setStart(startPosition.node, startPosition.offset);
+  range.setEnd(endPosition.node, endPosition.offset);
   const selection = window.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
@@ -16980,29 +19069,112 @@ function appendFormattedContent(container, text) {
 function appendFormattedInline(container, text) {
   let index = 0;
   while (index < text.length) {
+    const shortcutMatch = /\/\s*\{([^}\n]+)\}\s*\[shortcut:([^\]\n]+)\]\s*\\/gu.exec(text.slice(index));
+    const shortcutIndex = shortcutMatch ? index + shortcutMatch.index : -1;
+    const audioMatch = /\/\s*\{([^}\n]+)\}\s*\[audio\]\s*\\/gu.exec(text.slice(index));
+    const audioIndex = audioMatch ? index + audioMatch.index : -1;
     const markerIndex = findNextContentMarker(text, index);
-    if (markerIndex === -1) {
+    const linkMatch = /\[([^\]\n]+)\]\(([^)\n]+)\)/gu.exec(text.slice(index));
+    const linkIndex = linkMatch ? index + linkMatch.index : -1;
+    const candidates = [shortcutIndex, audioIndex, markerIndex, linkIndex].filter((value) => value >= 0);
+    const nextIndex = candidates.length ? Math.min(...candidates) : -1;
+    if (nextIndex === -1) {
       container.append(document.createTextNode(text.slice(index)));
       return;
     }
 
-    if (markerIndex > index) {
-      container.append(document.createTextNode(text.slice(index, markerIndex)));
+    if (nextIndex > index) {
+      container.append(document.createTextNode(text.slice(index, nextIndex)));
     }
 
-    const marker = text[markerIndex];
-    const closingIndex = text.indexOf(marker, markerIndex + 1);
+    if (nextIndex === shortcutIndex && shortcutMatch) {
+      container.append(createLocationShortcutWidget(shortcutMatch[1].trim(), shortcutMatch[2].trim()));
+      index = shortcutIndex + shortcutMatch[0].length;
+      continue;
+    }
+
+    if (nextIndex === audioIndex && audioMatch) {
+      container.append(createAudioRecordingWidget(audioMatch[1].trim()));
+      index = audioIndex + audioMatch[0].length;
+      continue;
+    }
+
+    if (nextIndex === linkIndex && linkMatch) {
+      const href = normalizeContentLinkHref(linkMatch[2]);
+      if (!href) {
+        container.append(document.createTextNode(text.slice(linkIndex, linkIndex + linkMatch[0].length)));
+      } else {
+        const link = document.createElement("a");
+        link.className = "content-inline-link";
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        appendFormattedInline(link, linkMatch[1]);
+        container.append(link);
+      }
+      index = linkIndex + linkMatch[0].length;
+      continue;
+    }
+
+    const marker = text[nextIndex];
+    const closingIndex = text.indexOf(marker, nextIndex + 1);
     if (closingIndex === -1) {
       container.append(document.createTextNode(marker));
-      index = markerIndex + 1;
+      index = nextIndex + 1;
       continue;
     }
 
     const wrapper = document.createElement(marker === "*" ? "strong" : "em");
-    appendFormattedInline(wrapper, text.slice(markerIndex + 1, closingIndex));
+    appendFormattedInline(wrapper, text.slice(nextIndex + 1, closingIndex));
     container.append(wrapper);
     index = closingIndex + 1;
   }
+}
+
+function createLocationShortcutWidget(name, address) {
+  const widget = document.createElement("span");
+  widget.className = "content-inline-widget location-shortcut-widget";
+  const opening = document.createElement("span");
+  opening.className = "inline-widget-delimiter";
+  opening.textContent = "/";
+  const body = document.createElement("span");
+  body.className = "inline-widget-body";
+  body.append(document.createTextNode(name));
+  const spawn = document.createElement("button");
+  spawn.type = "button";
+  spawn.className = "location-shortcut-spawn";
+  spawn.dataset.locationShortcutAddress = address;
+  spawn.dataset.locationShortcutName = name;
+  spawn.setAttribute("aria-label", `Spawn shortcut to ${name}`);
+  spawn.title = "Spawn shortcut to location";
+  spawn.textContent = "↗";
+  body.append(spawn);
+  const closing = document.createElement("span");
+  closing.className = "inline-widget-delimiter";
+  closing.textContent = "\\";
+  widget.append(opening, body, closing);
+  return widget;
+}
+
+function createAudioRecordingWidget(name) {
+  const widget = document.createElement("span");
+  widget.className = "content-inline-widget audio-recording-widget";
+  const opening = document.createElement("span");
+  opening.className = "inline-widget-delimiter";
+  opening.textContent = "/";
+  const body = document.createElement("span");
+  body.className = "inline-widget-body";
+  const record = document.createElement("button");
+  record.type = "button";
+  record.className = "audio-recording-control";
+  record.setAttribute("aria-label", "Audio recording control");
+  record.textContent = "●";
+  body.append(record, document.createTextNode(name));
+  const closing = document.createElement("span");
+  closing.className = "inline-widget-delimiter";
+  closing.textContent = "\\";
+  widget.append(opening, body, closing);
+  return widget;
 }
 
 function findNextContentMarker(text, startIndex) {
@@ -17040,7 +19212,7 @@ function normalizeTaskTabMenuMembers(task = {}) {
   addMember({
     id: "notes",
     type: "notes",
-    title: "notes",
+    title: "doc",
     content: task.notes || "",
     lastContentCaret: task.lastContentCaret
   }, "notes");
@@ -17073,7 +19245,7 @@ function normalizeTaskTabMenuMembers(task = {}) {
     notesIndex += 1;
     return {
       ...member,
-      title: member.title || (notesIndex === 1 ? "notes" : `notes ${notesIndex}`),
+      title: member.title || (notesIndex === 1 ? "doc" : `doc ${notesIndex}`),
       primary: member.id === "notes"
     };
   });
@@ -17145,7 +19317,7 @@ function addTaskNoteSection(task) {
   const member = {
     id: createId(),
     type: "notes",
-    title: `notes ${notesCount + 1}`,
+    title: `doc ${notesCount + 1}`,
     content: "",
     lastContentCaret: 0
   };
@@ -17731,11 +19903,6 @@ function getTaskDeckRevealTop(listRect = list?.getBoundingClientRect()) {
     return listRect.top;
   }
 
-  const pullEnabled = isCategoryTitlePullEnabled(getActiveCategory());
-  const titleHeight = mobilePullHeader.offsetHeight || 0;
-  const headerHidden = pullEnabled && mobileCategoryTitlePull >= titleHeight;
-  if (headerHidden) return listRect.top;
-
   const headerRect = mobilePullHeader.getBoundingClientRect();
   return Math.max(listRect.top, headerRect.bottom);
 }
@@ -17748,11 +19915,51 @@ function handleMobileVisualViewportChange() {
   const effectiveInset = keyboardInset >= 80 ? keyboardInset : 0;
   document.documentElement.style.setProperty("--mobile-keyboard-inset", `${Math.ceil(effectiveInset)}px`);
   document.body.classList.toggle("mobile-keyboard-open", effectiveInset > 0);
+  if (isMobileCategoryRail()) {
+    scheduleTaskWidgetFrameBounds();
+    if (effectiveInset > 0) {
+      const activeNotes = document.activeElement?.matches?.("[data-action='notes']")
+        ? document.activeElement
+        : null;
+      if (activeNotes) queueMobileNotesCaretReveal(activeNotes, "mobile-keyboard-viewport");
+    } else {
+      mobileNotesCaretRevealToken += 1;
+    }
+  }
 
   if (activeTaskContextMenu) {
     preserveTaskContextMenuAnchor();
     return;
   }
+}
+
+function queueMobileNotesCaretReveal(notes, source = "mobile-keyboard-caret-reveal") {
+  if (!isMobileCategoryRail() || !(notes instanceof HTMLElement)) return false;
+  const token = ++mobileNotesCaretRevealToken;
+  scheduleTaskWidgetFrameBounds();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => revealMobileNotesCaretThroughDsm(notes, token, source));
+  });
+  return true;
+}
+
+function revealMobileNotesCaretThroughDsm(notes, token, source) {
+  if (token !== mobileNotesCaretRevealToken || !notes.isConnected || document.activeElement !== notes) return false;
+  if (!document.body.classList.contains("mobile-keyboard-open")) return false;
+  const caretSnapshot = createNotesCaretDebugSnapshot();
+  const caretRect = caretSnapshot?.caret;
+  if (!caretRect) return false;
+  const visibleBottom = getVisualViewportBottom() - 12;
+  const revealDelta = caretRect.bottom - visibleBottom;
+  if (revealDelta <= 0.5) return false;
+  const moved = applyDsmTimelineDelta(revealDelta, { source });
+  if (moved) {
+    requestAnimationFrame(() => {
+      if (token !== mobileNotesCaretRevealToken) return;
+      revealMobileNotesCaretThroughDsm(notes, token, source);
+    });
+  }
+  return moved;
 }
 
 function getVisualViewportBottom() {
@@ -17952,6 +20159,7 @@ function coerceStoredState(state) {
     newTaskEnterMode: newTaskEnterModes.includes(state.newTaskEnterMode) ? state.newTaskEnterMode : "focusTask",
     nestDateTimeMemory: normalizeNestDateTimeMemory(state.nestDateTimeMemory, categories),
     localBugReports: normalizeLocalBugReports(state.localBugReports),
+    dsmTimelinePositions: normalizeDsmTimelinePositions(state.dsmTimelinePositions, categories),
     activeCategoryId,
     categories
   };
@@ -17992,6 +20200,7 @@ function prepareStoredState(state) {
   state.newTaskEnterMode = newTaskEnterModes.includes(state.newTaskEnterMode) ? state.newTaskEnterMode : "focusTask";
   state.nestDateTimeMemory = normalizeNestDateTimeMemory(state.nestDateTimeMemory, state.categories);
   state.localBugReports = normalizeLocalBugReports(state.localBugReports);
+  state.dsmTimelinePositions = normalizeDsmTimelinePositions(state.dsmTimelinePositions, state.categories);
   state.syncMeta = pruneSyncMeta(normalizeSyncMeta(state.syncMeta));
   state.categories.forEach((category) => {
     category.icon = categoryIconOptions.includes(category.icon) ? category.icon : "letter";
@@ -18016,6 +20225,14 @@ function prepareStoredState(state) {
     state.activeCategoryId = state.categories[0].id;
   }
   return state;
+}
+
+function normalizeDsmTimelinePositions(positions, categories = []) {
+  const categoryIds = new Set((categories || []).map((category) => category.id));
+  if (!positions || typeof positions !== "object" || Array.isArray(positions)) return {};
+  return Object.fromEntries(Object.entries(positions)
+    .filter(([categoryId, position]) => categoryIds.has(categoryId) && Number.isFinite(Number(position)))
+    .map(([categoryId, position]) => [categoryId, Math.max(0, Number(position))]));
 }
 
 function normalizeSyncMeta(syncMeta) {
@@ -18209,9 +20426,13 @@ function createLocalFeatureManifestCategory() {
           task(
             "subject-row",
             "Subject row",
-            "Owns checkbox, subject text/editor, collapsed inline pill-row pulltab, nest indicator, card chevron, and task context-menu button. All children share one row-height and vertical-centering contract.",
+            "Owns checkbox, subject text/editor, collapsed inline pill-row pulltab, nest indicator, card chevron, and task context-menu button. All children share one row-height and vertical-centering contract. The three right-side controls use one compact fixed-width cluster whose CMB is anchored at the same near-border position in open and closed cards; the pulltab cannot displace it, and the nest/chevron gaps are tightened toward the CMB.",
             [
-              task("subject-editing", "Subject editing", "Mobile subject editing uses the full available row width and a joined checkmark button. Long subject text supports horizontal overflow scrolling."),
+              task("subject-editing", "Subject editing", "Subject and Doc use the same content-editing engine for contenteditable setup, value/caret/selection offsets, insertion replacement, paste-safe plain-text persistence, and formatted static rendering. Subject selects single-line mode, preserving its display-text left edge, horizontal drag/overflow behavior, white-text/native-caret edit language, and far-right theme-color checkmark with no surrounding button surface. Doc selects multiline inline-document mode for plaintext and registered inline widgets. Both serialize safe inline hyperlinks as `[label](URL)`, render HTTP/HTTPS/mailto links as anchors, and use the same Ctrl/Cmd+K or task-CCM Insert → Link routine. Subject text never uses a truncation ellipsis; a non-collapsed selection retains native selection-handle ownership."),
+              task("inline-document-model", "Doc inline-document model", "Doc is an ordered inline document containing plaintext and reusable inline-widget nodes. Inline widgets participate in the same document flow, caret/navigation, serialization, and static rendering contract as text while retaining widget-owned controls and state. Legacy `notes` field names, IDs, and DOM hooks remain compatibility internals during migration; they are not the product taxonomy."),
+              task("inline-insertion-hook", "Inline slash-command palette", "Typing `/` from either the Subject or Doc inserts the literal slash and opens an editor-owned command palette aligned to that slash's monospace character and line grid. The editor retains caret ownership. Further text filters the registered link, audio recording, and shortcut commands; Up/Down changes the active row, Enter selects, and Escape dismisses without removing typed text. A selected command replaces the slash/query range through the shared content-replacement path. This palette is not a task CCM cascade, though CCM Insert may call the same command implementations."),
+              task("location-shortcut-widget", "Location shortcut inline widget", "The slash palette's shortcut command creates a slash-delimited inline widget whose readable address is derived from category and nested task subjects (`#/category/task/subtask`). Its spawn control opens the native mobile share sheet for home-screen/bookmark workflows, downloads a Windows Internet Shortcut (`.url`) on desktop, and falls back to copying the URL. Opening that hash route selects the addressed category, opens its ancestor chain, and focuses the destination task. A terminal backslash closes/escapes the serialized inline-widget instruction."),
+              task("terminal-grid-layout", "Terminal-grid layout system", "Design direction: every text-bearing interface establishes a local monospace character/line grid from its font metrics. Text, icons, controls, gaps, and row heights should occupy explicit grid cells rather than visually estimated spacing. The Doc slash palette and general CCM rows implement this contract first. A later app-wide pass must migrate Subject-row checkbox/text/control placement, TabMenus, DTPW, task metadata, and remaining controls without changing DSM's continuous outer geometry."),
               task("inline-pill-row", "Inline pill-row pulltab", "Collapsed cards show compact inline tags after the subject. Minimum width equals the first pill. It can be pulled out, scrolled, and retracted.")
             ],
             { tags: { local: ["visual", "mobile"] } }
@@ -18219,10 +20440,10 @@ function createLocalFeatureManifestCategory() {
           task(
             "tabmenu-system",
             "TabMenu and TMMs",
-            "Expanded tasks use a TabMenu. Pin/favorite are front toggles. Ordered TabMenuMembers include notes, datetime, tags, selected tags, and add-member.",
+            "Expanded tasks use a TabMenu. Pin/favorite are front toggles. Ordered TabMenuMembers include Doc, datetime, tags, selected tags, and add-member. The TMHR owns the horizontal theme seam above the widget frame; that rule paints beneath the active TMH and its one-pixel background mask so the selected header opens cleanly into the frame without modifying widget-frame structure or DSM geometry.",
             [
               task("tabmenu-static-edit", "Static and edit states", "Arrowing through headers switches the front static widget. Enter promotes the active member into edit mode; Esc exits edit mode."),
-              task("tabmenu-add-member", "Add-member tab", "The final plus member opens an add-new widget. Current available added member type is Notes; future types should join the same TMM array.")
+              task("tabmenu-add-member", "Add-member tab", "The final plus member opens an add-new widget. Current available added member type is Doc; future types should join the same TMM array.")
             ],
             { tags: { local: ["nav", "visual"] } }
           ),
@@ -18231,8 +20452,8 @@ function createLocalFeatureManifestCategory() {
             "Widget frame",
             longNotes("Widget frame", 34),
             [
-              task("widget-scroll", "Widget scroll", "Open task widgets own their internal scroll position. Native browser deck scroll remains the only task-deck scroll mechanism."),
-              task("frame-fit-cap", "Frame fit cap", "The frame cap is visible deck height minus the task's non-widget height. Widget content scrolls inside that cap when needed.")
+              task("widget-scroll", "Widget scroll", "Open task widgets own internal scroll positions keyed by task and widget context (notes section, datetime, tags, or add-member). DSM routes gesture delta through widget scrolling, rooted frame-height change, and deck travel as ordered transactions on one canonical timeline. Changing the active widget saves the outgoing context, rebuilds the task segment, and canonically restores the incoming context without transferring its scroll distance into collapse or deck travel. During notes Up/Down caret navigation, browser-native caret reveal scrolling is treated as DSM input: the shared slot scroll handler compares physical scrollTop with the timeline-projected value, maps the actual value back into that task's widget-scroll segment, and reprojects immediately. Reconciliation is clamped to the widget-scroll segment so caret movement cannot collapse the frame or travel the deck. The notes panel owns a shared 1px stable bottom inset applied to both the static renderer and line-snapped editor, eliminating Chromium's fractional final-caret scroll while keeping widget height identical across edit-mode transitions."),
+              task("frame-fit-cap", "Frame fit cap", "The maximum frame height is the visible deck-frame height minus the task's non-widget metadata height. On mobile this measurement uses the card surface rather than the child tree, so a fully expanded root card occupies the complete available visual frame regardless of its initial bottom position.")
             ],
             { tags: { local: ["visual"] } }
           )
@@ -18245,7 +20466,7 @@ function createLocalFeatureManifestCategory() {
         longNotes("Datetime picker widget", 28),
         [
           task("datetime-strings", "Date/time string rows", "Start and end rows expose date and time checkboxes. Date is required when time is active. End datetime can auto-adjust to start+1h."),
-          task("calendar-view", "Calendar view", "Calendar has stable month height, theme-selected date/range visuals, dotted today indicator, and swipe/index month navigation."),
+          task("calendar-view", "Calendar view", "Calendar has stable month height, theme-selected date/range visuals, dotted today indicator, and horizontal swipe/index month navigation. Horizontal month paging is calendar-owned so vertical gestures remain available to DSM. Incoming preview grids are sized to the live calendar grid before movement begins, so their row heights already match the destination frame throughout the transition."),
           task("nest-datetime-memory", "Local nest datetime memory", "Each immediate nest remembers the last adjusted coherent datetime, allowing chronological entry without repeatedly scrolling back.")
         ],
         { dueDate: getTodayDateValue(), dueTime: "09:00", endTime: "10:00", tags: { local: ["nav"] } }
@@ -18263,13 +20484,61 @@ function createLocalFeatureManifestCategory() {
       task(
         "navigation-and-asvb",
         "Focus and navigation",
-        "Arrow navigation is pervasive and scoped. Task-deck movement is native browser scroll only; widget interactions do not run an automatic buffered reveal layer.",
+        "Arrow navigation is pervasive and scoped. Task-deck navigation and manual scrolling both target the same canonical DSM timeline and geometry projection; navigation uses a short eased transition so state changes remain visually legible.",
         [
           task("vertical-navigation", "Vertical navigation", "Up/down navigates visible deck elements, archive bars, and add-task boxes with a generous inter-card buffer."),
           task("horizontal-navigation", "Horizontal navigation", "Left/right controls expansion, TMM ribbon movement, category rail jumps, and nested visibility according to focused context."),
           task("editing-guard", "Editing guard", "Global hotkeys and parent navigation do not steal keys while an editable surface owns input.")
         ],
         { favorite: true, tags: { local: ["nav"] } }
+      ),
+      task(
+        "deck-state-machine",
+        "Deck State Machine (DSM)",
+        "DSM is the canonical geometry controller for the complete visible task tree. A persisted per-category timeline position, current task structure, widget measurements, and frame thresholds are sufficient to reconstruct root-card and subtask positions, widget heights, and widget scroll offsets after reload, rerender, resize, direct navigation, or reversal. Physical scrollTop is an output of projection rather than the source of truth.",
+        [
+          task(
+            "dsm-canonical-timeline",
+            "Canonical timeline and projection",
+            "Each visible task, at any nesting depth, owns consecutive widget-scroll, frame-collapse, and minimized-travel distances in document order. A parent's owned height ends at the next visible descendant or sibling card instead of swallowing its descendant subtree. Projection clamps the stored category position to the current model, derives every open widget's scrollTop and frame height, derives minimized task travel, and then writes the physical deck position. Geometry therefore renders correctly from an arbitrary stored position without replaying prior gesture history. Widget scroll is task-and-context-specific rather than a transferable category offset. Before an active-widget change, open/close, or other structural in-task mutation changes a top-rooted task's timeline segments, DSM saves the outgoing widget context and rebases the stored position to that task's rooted segment start. Card-state IWS settle and left/right keyboard expansion both use this same rebase before mutating task geometry. After rebuilding, DSM adds only the incoming widget context's saved scroll distance. The metadata/subject row therefore stays rooted, while stale scroll from a removed or different widget can never become collapse or deck travel. Subtask arrow navigation targets its own canonical segment rather than applying a physical-scroll fallback. This shared model-transition path applies on desktop and mobile. Timeline positions are local view state and are excluded from cloud domain state."
+          ),
+          task(
+            "dsm-phase-one",
+            "Phase 1: top-rooted geometry",
+            "Phase 1 has one height-change root: the top frame threshold. Tasks below the threshold remain at maximum widget height and travel through the frame without pre-collapse. At the threshold, an open task becomes top-rooted and keeps its owned top half-gap aligned there. Gesture delta first scrolls widget content when content can move in that direction; subsequent delta reduces the widget frame linearly from maximum to minimum while the metadata header remains the stable leading section. Only after minimum height is reached may further delta move the task above the threshold. Reverse movement follows the exact inverse path: minimized tasks return to the threshold, expand linearly while rooted, then travel through the frame at maximum height. Tasks above the frame are minimized; tasks below it are maximized."
+          ),
+          task(
+            "dsm-phase-two-contract",
+            "Phase 2 contract (not implemented)",
+            "Phase 2 retains the Phase 1 top root and adds a bottom-frame-threshold root. A bottom-rooted task keeps its owned bottom half-gap aligned to the bottom threshold while delta changes widget height, allowing entry and exit with the bottom boundary intact. Phase 2 is explicitly future behavior; the current implementation is Phase 1 and must not simulate lower-frame pre-collapse."
+          ),
+          task(
+            "dsm-desktop-input",
+            "Desktop input and navigation",
+            "Wheel/trackpad scrolling enters DSM as normalized timeline delta. A top-rooted widget consumes compatible internal scroll before collapse or travel. Up/down arrow navigation resolves a target on the same timeline and animates quickly with easing through the same projection path rather than jumping via a separate scroll mechanism. The maximum timeline position is capped at the last root task's rooted/minimized state, so the bottommost task cannot disappear above the top threshold."
+          ),
+          task(
+            "dsm-mobile-frame",
+            "Mobile fixed-header frame",
+            "Mobile uses the visible deck frame below a permanently visible category-title/header block. The mobile top-root threshold is always the bottom edge of that fixed header, exactly as desktop uses its fixed deck-frame top. The header never opens, closes, translates, or responds to deck gestures. There is no CTPT reveal threshold, top buffer, leading runway, or pull-state geometry. Mobile maximum widget height is measured from the fixed threshold to the visual deck bottom using the root card surface's non-widget height plus the task item's owned top and bottom half-gaps. A maximum-height task therefore fills the usable frame while keeping both half-gaps and the complete bottom border visible. Mobile indent horizontal alignment state (IHAS) normally follows the canonical top-rooted task. A focused task overrides that owner whenever any part of its own card surface intersects the visible deck stage, and retains priority through partial entry and exit. Priority releases only after the focused card completely leaves the stage, at which point ownership returns to the canonical top-root task. When no focused override exists, top-root ownership stays fixed throughout widget-scroll and rooted height-change segments, then transfers exactly when the previous task enters minimized travel. When the native keyboard changes the visual viewport during tapped notes editing, DSM first rebuilds against the reduced frame, then measures the caret in viewport coordinates. If the caret is below the keyboard-safe bottom margin, the occluded distance is submitted through the normal DSM timeline-delta path until the caret is visible; widget scroll, frame change, and deck travel therefore retain normal transaction ordering. The ordinary mobile deck has no fixed bottom padding; only temporary keyboard or deferred-collapse compensation may add it."
+          ),
+          task(
+            "dsm-mobile-touch",
+            "Mobile touch arbitration",
+            "A shared touch-ownership classifier separates deferred deck selection, delayed text focus, native widget interaction, calendar paging, and indexed-wheel gestures. Task/STTB/ATTB selection and navigation candidates suppress pointer-down focus and activate on finger-up only when the gesture's maximum displacement and final down-to-up displacement both remain below the shared tap threshold; a missing intermediate move event therefore cannot turn a scroll release into selection, and pointer/touch cancellation never activates anything. The document-level delayed-focus path uses this same gate before focusing STTB, ATTB, task-title, or notes text targets, so it cannot bypass deck gesture classification. Calendar date selection uses the same displacement gate: any vertical or horizontal scroll-intent movement precludes selecting the date under the release point, while horizontal calendar gestures may page the month. Selecting a different task explicitly releases an active STTB textbox. Widget controls and editable notes retain native tap/caret behavior because DSM does not cancel their touchstart; once a vertical widget gesture crosses the threshold, DSM owns its movement and may cross the widget-scroll boundary while the finger remains down. An IWS owns pointer/touch movement only while its parent editing context is active; otherwise the gesture remains available to DSM."
+          ),
+          task(
+            "dsm-mobile-glide",
+            "Mobile glide inertia",
+            "Finger movement records a smoothed timeline velocity. On release, velocity launches a requestAnimationFrame glide with configurable minimum/maximum launch velocity, smoothing, distance multiplier, per-frame friction, stop velocity, and maximum duration. All glide ticks use the normal DSM projection. Widget inertial ownership is decided from the gesture's starting position and direction: a gesture that begins inside the widget-scroll segment clamps its final tick to the reached top/bottom boundary and discards remaining velocity. A subsequent gesture beginning at that already-reached boundary is no longer constrained by the prior widget transaction and regains normal inertial glide through frame/deck geometry. Manual finger-held delta may cross a boundary in the original gesture. A new touch or wheel input cancels an active glide."
+          ),
+          task(
+            "dsm-debug-reporting",
+            "DSM debugging and bug reports",
+            "Alt+B opens the local bug-report path and DSM is a selectable affiliation. The dialog visibly displays the version of the JavaScript currently running, and that same appVersion is embedded in the saved report so stale clients are immediately identifiable. The shortcut captures focused-notes caret geometry before the report dialog takes focus, storing its viewport x/y rectangle, notes-editor rectangle, task/section identity, selection-collapse state, outer widget scroll dimensions, and the notes contenteditable's own fractional scrollLeft/scrollTop, scroll/client dimensions, and computed overflow modes. Caret geometry and both scroll layers are part of every ordinary DSM frame. Document-level notes ownership detects Up/Down navigation from the editor, rendered content, or their shared content-editor surface. Each keydown and keyup appends a full DSM frame (`caret-navigation-keypress` and `caret-navigation-keyrelease`). While the key lifecycle is active, every intervening widget-bound/layout projection is retained as `caret-navigation-layout`, including release-triggered layout work. Browser caret-reveal scroll reconciliation is recorded as `caret-navigation-scroll-reconcile`, showing the physical-to-canonical delta. All use the same rolling 24-frame history. Layout-affiliated reports additionally retain 32 subpixel subject-edit frames spanning pre-mutation, installed DOM, focus/caret, settled layout, finish, restore and rerender. Alt+B preserves the active editing frame before dialog focus causes blur. These frames include computed grid, box-model, alignment, typography and overflow values for every subject-to-widget boundary element plus their relative vertical deltas and DSM/deck positions."
+          )
+        ],
+        { childrenOpen: true, tags: { local: ["nav", "mobile", "visual"] } }
       ),
       task(
         "category-rail-and-title",
@@ -18288,7 +20557,8 @@ function createLocalFeatureManifestCategory() {
         [
           task("task-creation", "Task creation", "ATTB/STTB support blank subjects and a two-state enter-mode indexed selector: keep focus in textbox or jump to the new task."),
           task("archives", "Archives", "Each deck/nest has its own archive bucket with an arrow-navigable indicator bar."),
-          task("moving-reordering", "Moving and reordering", "Tasks and categories use reordering caret/toolbar feedback, conveyor animation, and keyboard or mobile controls.")
+          task("moving-reordering", "Moving and reordering", "Tasks and categories use reordering caret/toolbar feedback, conveyor animation, and keyboard or mobile controls."),
+          task("task-maximize", "Task maximize", "The task CCM toggles a full-window task view for root tasks or subtasks. The selected task keeps its existing subject, TMHR, and widget-frame hierarchy, becomes fully top- and bottom-rooted, and is the only focusable deck item. A maximized subtask's hidden ancestor chain remains non-inert only as a containment path, while the subtask explicitly regains pointer ownership; ancestor cards and sibling branches remain unavailable. Category chrome, the desktop title/ATTB frame, and the mobile category ribbon/title frame are hidden. DSM freezes and later restores the category timeline; vertical input is consumed only by the maximized task's widget frame, including at its scroll limits, and short widget content leaves task-owned blank space below it.")
         ],
         { tags: { local: ["nav"] } }
       ),
@@ -18297,9 +20567,9 @@ function createLocalFeatureManifestCategory() {
         "Mobile-specific interaction layer",
         "Mobile has context-menu task actions, horizontal tier reorientation, category title pulltab, inline pill-row pulltabs, and touch-oriented indexed wheel selectors.",
         [
-          task("horizontal-reorientation", "Horizontal task reorientation", "Focusing a deeper task tier snaps the left boundary into the view while right-side controls remain locked to the frame."),
-          task("indexed-wheel-selector", "Indexed wheel selector", "IWS supports touch drag, pointer drag, arrow indexing, finite/cyclic modes, and two-state slab variants."),
-          task("mobile-context-menus", "Mobile context menus", "Task and category context menus anchor to their ellipsis buttons, float above content, and dismiss when their menu family loses focus.")
+          task("horizontal-reorientation", "Horizontal task reorientation", "Mobile IHAS removes unused left nesting buffer. Its default owner is the canonical DSM top-root task. If the focused task's own card surface intersects the visible stage, that task receives priority and keeps it through partial entry/exit until its card is completely outside the stage. The system then returns ownership to the canonical top-root task. Without a focused override, IHAS remains locked through widget scrolling and rooted frame-height changes and transfers at the minimized-travel boundary."),
+          task("indexed-wheel-selector", "Indexed wheel selector", "IWS supports touch drag, pointer drag, arrow indexing, finite/cyclic modes, icon-only values, and slab variants. IWS manipulation is conditional on its owning editing context: an ATTB/STTB enter IWS requires its textbox to own focus, while DTPW datetime-string IWS controls require DTPW edit mode. Inactive IWS surfaces do not intercept scrolling. A mobile tap anywhere in static DTPW promotes it to edit mode only after passing the shared tap classifier; checkbox and tap-toggle taps also perform their control action, while tapping a datetime-string IWS focuses that string without indexing it. Once enabled, an IWS gesture is exclusively IWS-owned and cannot move or launch DSM. The task card-state control is a finite icon-only IWS ordered closed/down-chevron, open/up-chevron, maximized/diagonal-expand. On desktop and mobile, tap/click alternates only closed and open, while a maximized tap restores open. Maximize is excluded from the tap cycle and requires deliberate IWS pulling/indexing. Drag previews while indexing and commits the corresponding shared DSM/full-window transaction only on settle."),
+          task("mobile-context-menus", "Mobile context menus", "Task and category context menus anchor to their ellipsis buttons, float above content, and dismiss when their menu family loses focus. Cascades inherit a left/right opening direction from the side of the viewport that generated their parent menu, then reverse only when the preferred side lacks room. On touch, submenu opening is tap-owned; synthetic pointerover and focus transitions cannot pre-open a branch and make the same tap toggle it closed. The mobile global Settings cascade includes Report bug, which opens the same rolling-history diagnostic path as Alt+B. Opening or manipulating a task menu from active mobile notes synchronizes content and the task/section caret without blurring, disabling, or rerendering the editor. Menu and submenu pointer-down suppress native focus transfer while click actions still execute, preserving the live caret/selection as insertion context and allowing the first CMB tap to remain open.")
         ],
         { tags: { local: ["mobile"] } }
       ),
@@ -18311,6 +20581,14 @@ function createLocalFeatureManifestCategory() {
           task("find-menu", "Find menu", "Results are grouped by categories, subjects, content, and tags. Enter jumps to the focused hit; content hits expand and highlight notes."),
           task("hotkeys", "Hotkeys", "Hotkeys can be remapped and are ignored while editing content unless explicitly scoped to that editor."),
           task("settings", "Settings", "Settings includes development utilities, UI scale, debug overlays, and category/task behavior preferences.")
+        ]
+      ),
+      task(
+        "to-implement",
+        "To implement",
+        "Explicit backlog items that are specified but not yet implemented.",
+        [
+          task("todo-datetime-shared-text-editor", "Align DTPW datetime strings to shared text editor", "Migrate DTPW datetime strings to the same custom text-editing engine currently shared by Subject and Notes, while retaining datetime-specific segmentation and IWS behavior.")
         ]
       ),
       task(
@@ -18433,6 +20711,7 @@ function createDefaultState() {
     newTaskEnterMode: "focusTask",
     nestDateTimeMemory: {},
     localBugReports: [],
+    dsmTimelinePositions: {},
     syncMeta: normalizeSyncMeta(),
     activeCategoryId: firstCategoryId,
     categories: [
@@ -18499,6 +20778,7 @@ function createLegacyState() {
     taskDrafts: {},
     nestDateTimeMemory: {},
     localBugReports: [],
+    dsmTimelinePositions: {},
     syncMeta: normalizeSyncMeta(),
     activeCategoryId: firstCategoryId,
     categories: [
@@ -18591,6 +20871,11 @@ function isValidState(state) {
           typeof report.affiliation === "string" &&
           typeof report.createdAt === "string"
         ))) &&
+    (state.dsmTimelinePositions === undefined ||
+      (state.dsmTimelinePositions &&
+        typeof state.dsmTimelinePositions === "object" &&
+        !Array.isArray(state.dsmTimelinePositions) &&
+        Object.values(state.dsmTimelinePositions).every((value) => Number.isFinite(value) && value >= 0))) &&
     (state.syncMeta === undefined ||
       (state.syncMeta &&
         typeof state.syncMeta === "object" &&
@@ -19029,6 +21314,7 @@ function expandTaskBeforeOpeningInlineWidget(category, taskId, sourceAnchor, wid
     pillKind: sourceAnchor?.dataset?.pillKind || "",
     tagName: sourceAnchor?.dataset?.tagName || ""
   };
+  rebaseTopRootedTaskForStructuralChange(taskId);
   task.notesOpen = true;
   task.notesFieldOpen = true;
   rememberFocusedTaskForCategory(category.id, taskId);
@@ -19063,7 +21349,7 @@ function syncInlineTagRowWidthVariable(row, width = getInlineTagRowWidth(row)) {
 function handleTaskTitleScrollPointerDown(event) {
   if (event.button > 0) return;
   const title = event.target.closest?.(".task-title");
-  if (!title || !list?.contains(title) || event.target.closest(".inline-tag-row, button, input, textarea, select")) return;
+  if (!title || !list?.contains(title) || event.target.closest(".inline-tag-row, a, button, input, textarea, select")) return;
   taskTitleScrollDragState = {
     title,
     pointerId: event.pointerId,
@@ -19102,6 +21388,9 @@ function handleTaskTitleScrollPointerEnd(event) {
   if (drag.started) {
     event.preventDefault();
     event.stopPropagation();
+  } else if (drag.title.classList.contains("title-editing")) {
+    focusWithoutScrolling(drag.title);
+    setContentEditableCaretFromPoint(drag.title, event.clientX, event.clientY);
   }
   taskTitleScrollDragState = null;
 }
@@ -19310,7 +21599,26 @@ repairBlankStoredState();
 initTitleLayoutDebug();
 applyLocalFeatureManifestSeed();
 refreshLocalEmulatorHostCache();
+const openedInitialTaskAddress = resolveTaskAddressFromLocation();
 render();
+if (openedInitialTaskAddress) {
+  requestAnimationFrame(() => {
+    const taskId = getFocusedTaskId();
+    const item = taskId ? list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`) : null;
+    if (item) scrollFocusedElementIntoView(item, "auto");
+  });
+}
 resizeSidebarTitle();
 continuePullRefreshAnimation();
 initAuth();
+
+window.addEventListener("hashchange", () => {
+  if (!resolveTaskAddressFromLocation()) return;
+  saveViewState();
+  render();
+  requestAnimationFrame(() => {
+    const taskId = getFocusedTaskId();
+    const item = taskId ? list.querySelector(`.task-item[data-id="${CSS.escape(taskId)}"]`) : null;
+    if (item) scrollFocusedElementIntoView(item, "smooth");
+  });
+});

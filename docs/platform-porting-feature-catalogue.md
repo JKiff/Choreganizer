@@ -13,7 +13,7 @@ Choreganizer is a keyboard-first, nested task organizer with:
 - User-created categories.
 - Reserved aggregate views: **Due** and **Calendar**.
 - Arbitrarily nested tasks.
-- Separate task-card expansion, notes-field visibility, and child-tree visibility states.
+- Separate task-card expansion, Doc visibility, and child-tree visibility states.
 - Per-category theming, icon selection, tags, archives, focus memory, and cross-device category rail ordering.
 - Strong arrow-key navigation across nearly every interface element.
 - Desktop-first dense workflows plus purpose-built mobile controls.
@@ -36,22 +36,26 @@ Choreganizer is a keyboard-first, nested task organizer with:
 - **TPW**: tag picker widget.
 - **TP**: tag pill.
 - **TPT**: active tag picker tab; the TP transformed into the open TPW handle.
-- **TM / Task menu:** inline task-menu system whose controls live in the expanded task's second row and whose selected widget is inserted into the task DOM, taking up layout space like DTPW. TM includes the tab/control itself plus the inserted widget area. Current TM members are Notes content, DTPW, and TPW. State toggles such as pin and favorite are explicitly not TM members.
-- **Widget frame**: the active task-menu member's body area inside an expanded task card. It renders in normal task-card flow up to the height that lets the whole task fit exactly inside the visible deck frame, then uses native internal scrolling for any additional widget content.
+- **Doc / Document:** the task's multiline inline document. A Doc contains an ordered mixture of plaintext and reusable inline-widget nodes. `notes` remains a legacy storage/DOM identifier during migration, not the canonical product term.
+- **TM / Task menu:** inline task-menu system whose controls live in the expanded task's second row and whose selected widget is inserted into the task DOM, taking up layout space like DTPW. TM includes the tab/control itself plus the inserted widget area. Current TM members are Doc, DTPW, and TPW. State toggles such as pin and favorite are explicitly not TM members.
+- **Widget frame**: the active task-menu member's body area inside an expanded task card. It renders in normal task-card flow up to the height that lets the whole task fit exactly inside the visible deck frame; additional content scroll is owned and projected by DSM (with native overflow behavior suppressed for mobile widget-origin gestures).
 - **Closed task**: task card state where only the subject row is showing.
 - **Open task**: task card state where the full metadata header and the active widget frame are showing.
 - **Expanded task**: open task whose active widget frame is at its current maximum height for the deck frame.
-- **Collapsed task**: open task whose active widget frame is at its current minimum height, such as one line for Notes or the widget-specific minimum for other TMMs.
+- **Collapsed task**: open task whose active widget frame is at its current minimum height, such as one line for Doc or the widget-specific minimum for other TMMs.
 - **TabMenu**: behavioral task-menu controller owned by an expanded task. It contains pinned state toggles, a TabMenuRail, and the task-local active member state.
-- **TMM / TabMenuMember**: inherited behavioral unit for Notes, DTPW, and TPW. Each TMM owns one folder-shaped visual member: its own tab/header flap and its own widget body. Header and widget are distinct DOM children of the same member, but visually read as one physical file-folder element.
-- **TMW / Task-menu widget**: composed widget surface owned by a TMM and mounted into that TMM's body slot. TMW owns common thematic background, sizing, static/edit mode styling, and keyboard-capture semantics, but Notes/DTPW/TPW inherit from TMM rather than from TMW directly.
+- **TMM / TabMenuMember**: inherited behavioral unit for Doc, DTPW, and TPW. Each TMM owns one folder-shaped visual member: its own tab/header flap and its own widget body. Header and widget are distinct DOM children of the same member, but visually read as one physical file-folder element.
+- **TMW / Task-menu widget**: composed widget surface owned by a TMM and mounted into that TMM's body slot. TMW owns common thematic background, sizing, static/edit mode styling, and keyboard-capture semantics, but Doc/DTPW/TPW inherit from TMM rather than from TMW directly.
 - **SR / Subject Row**: the first row inside a task metadata header. SR owns checkbox lane, subject display/editor, collapsed IPRPT host, nest indicator, card chevron, and task context-menu button. It provides the shared alignment container for single-row height, vertical centering, subject overflow, collapsed-vs-expanded metadata placement, and edit-mode replacement behavior.
 - **CM / Context menu:** overlay menu system anchored to a context-menu button. CMs do not take up task layout space; they float above the app and dismiss when focus/pointer leaves their menu family. Task menus, global menus, and category-title menus share the generic CM schema.
 - **Task deck**: a category's root task list.
+- **DSM / Deck State Machine**: canonical task-deck geometry system that projects a stored per-category timeline position into task travel, widget-frame height, widget scroll offset, and physical deck scroll position.
+- **Top-rooted task**: open task whose owned top half-gap is held at the current top-frame threshold while DSM spends delta on widget scrolling or frame-height change.
+- **CTPT**: legacy name for the mobile category-title/header block. It is now fixed and no longer behaves as a pull-tab.
 - **Nest**: a task's direct subtask list.
 - **Bucket**: either the active or archived section of one task deck/nest.
 - **Task subject**: task title.
-- **Task content / notes**: multiline content body.
+- **Task Doc:** multiline inline-document body containing plaintext and inline widgets.
 
 Visual-state vocabulary:
 
@@ -70,10 +74,14 @@ Shared themed interactive-element states:
 - Each task has an independent global-favorite flag represented by a five-point star in the left edge of the pill row, directly beneath the checkbox lane. Its inactive outline uses muted gray; its active filled silhouette always uses gold rather than category theme color. When the active favorite control has navigation focus, the gold filled star also receives a white outline. Favorite participates as the first control in pill-row keyboard navigation and toggles with the default `F` focused-task shortcut.
 - The favorite star appears only while the task card is expanded, matching the pill-row surface it belongs to. Favorite toggles must preserve mobile horizontal camera geometry without a transient control-widget reset or jitter.
 - Task subjects are editable elements and therefore use muted-gray text by default, even when the task card itself is focused. The subject turns white only when the subject element itself has edit-mode navigation focus or is actively being edited. Expanded mobile task subjects remain a single subject-row element; long subject text must horizontally overflow/scroll or truncate inside that row rather than wrapping above and below the metadata header.
-- On mobile, active task-subject editing expands the subject textbox to the full available title-row width up to the right-side control widgets and pins a theme-colored checkmark button at the right edge of that editing field to save the subject. The button is visually joined to the subject editor like an add-textbox enter control: no gap between editor and button, shared inside border, matching opposite-end corner radii, and no layout-shifting focus/border treatment. When a task subject is actively edited, neighboring subject-row UI is hidden and the editor/checkbutton pair uses the full task title-row width. Task subject text supports app-owned horizontal overflow scrolling in both display and edit states so long subjects can be drag-scrolled in either direction instead of forcing layout growth. In edit mode, subject drag-scrolling is disabled only while a non-collapsed text selection is active so the user can adjust selection handles. Collapsed subjects reserve trailing scroll room equal to the current IPRPT width so the subject end can scroll clear of the pulltab overlay.
-- Task edit mode is entered by pressing `Enter` on a focused task or focused TMH. From ordinary task focus, `Enter` immediately opens subject editing rather than stopping at a subject-focus-only intermediate state. From TMH focus, `Enter` engages that TMH's widget/editing surface: Notes enters notes/content editing, datetime opens DTPW, and tags open TPW. TMHs have two non-toggle states: a front/static state and an edit state. Arrow navigation through the TMH ribbon immediately moves the front tab and renders that tab's widget in static state, with muted text and no widget-owned keyboard capture. Only pressing `Enter` on the front TMH promotes that widget into edit state, at which point arrows and keyboard input are owned by the widget until `Esc` exits task edit mode. TMR navigation is ratcheted rather than fully cyclical: pressing left from the Notes tab collapses the task, while pressing right from the rightmost TMH wraps back to Notes. `Esc` is the only key that exits task edit mode. Edit state is communicated through the active TMH and TMW static/edit styling. The task frame remains reserved for task focus, expansion, and reordering states. Escape does not independently dismiss inline task menus outside this edit-mode exit path.
-- In task edit mode, arrows are scoped to the active editable surface. Subject editing uses text-editing boundaries, DTPW/TPW keep arrow navigation inside their widget internals, and notes/content keeps caret/navigation behavior inside notes until edit mode is exited. Outside edit mode, left/right arrows cycle through TMHs and switch the rendered static widget without requiring Enter on each tab. State toggles such as pin and favorite are outside arrow navigation and are operated by hotkeys or direct pointer activation, not by the TMH ribbon.
-- Task-deck movement uses native browser scrolling. Widget panes may scroll internally when their active content exceeds the widget frame.
+- Subject and Doc use one shared content-editing engine for contenteditable configuration, caret/selection offsets, insertion replacement, serialization, and formatted static rendering. Subject selects single-line mode; Doc selects multiline inline-document mode and may contain plaintext plus registered inline-widget nodes. Subject retains horizontal overflow/drag scrolling, rejects line breaks, begins at the display-text left edge, and keeps the far-right theme-colored checkmark with no surrounding button surface. Subject edit state remains white text plus the native caret with no textbox border, fill, or underline. Enter, checkmark, or blur saves and Escape cancels. Initial subject activation preserves finger-up coordinates for caret placement, and an already-editing subject bypasses deferred activation so subsequent taps move the caret.
+- `/` is the shared inline-insertion hook in Subject and Doc. The literal slash is inserted into the document and becomes the origin of an editor-owned command palette; it does not open the task CCM. Text after the slash filters the registered commands. Up/Down changes the active grid row, Enter selects it, and Escape dismisses while leaving typed text intact. The editor retains caret ownership, and selection replaces the slash/query range through the shared insertion/replacement path. A terminal `\\` escapes/closes serialized inline-widget instructions.
+- The slash-command palette is laid out on the originating editor's monospace grid. Its top aligns with the slash's document line, every command occupies exactly one local line-height, and cursor/icon/label columns use measured character-cell widths. Background color provides separation from Doc content without freeform floating-menu padding.
+- **Terminal-grid design direction:** every text-bearing component establishes a local grid from its monospace character width and line height. Labels, icons, controls, gaps, and row heights occupy explicit cells or line multiples; graphics decorate that grid rather than replacing it. CCM rows and their icon/label/submenu columns already use shared cell/line variables. Subject, TabMenu, task metadata, DTPW, and the remaining application surfaces require a later systematic migration. DSM outer movement and frame-height geometry remain continuous and are not quantized to the text grid.
+- **Location shortcut inline widget:** Slash palette → shortcut serializes as `/ {shortcut name} [shortcut:#/category/task/subtask] \\`. The opening slash enters inline-widget syntax and the terminal backslash escapes/closes it. Rendering produces an inline theme-colored widget with a location-spawn control. Addresses use readable category and nested subject slugs. Opening one selects the category, opens the ancestor chain, and focuses the addressed task. The spawn control uses native sharing on mobile, downloads a Windows `.url` Internet Shortcut on desktop, and copies/shows the URL when those facilities are unavailable.
+- Task edit mode is entered by pressing `Enter` on a focused task or focused TMH. From ordinary task focus, `Enter` immediately opens subject editing rather than stopping at a subject-focus-only intermediate state. From TMH focus, `Enter` engages that TMH's widget/editing surface: Doc enters document editing, datetime opens DTPW, and tags open TPW. TMHs have two non-toggle states: a front/static state and an edit state. Arrow navigation through the TMH ribbon immediately moves the front tab and renders that tab's widget in static state, with muted text and no widget-owned keyboard capture. Only pressing `Enter` on the front TMH promotes that widget into edit state, at which point arrows and keyboard input are owned by the widget until `Esc` exits task edit mode. TMR navigation is ratcheted rather than fully cyclical: pressing left from the Doc tab collapses the task, while pressing right from the rightmost TMH wraps back to Doc. `Esc` is the only key that exits task edit mode. Edit state is communicated through the active TMH and TMW static/edit styling. The task frame remains reserved for task focus, expansion, and reordering states. Escape does not independently dismiss inline task menus outside this edit-mode exit path.
+- In task edit mode, arrows are scoped to the active editable surface. Subject editing uses text-editing boundaries, DTPW/TPW keep arrow navigation inside their widget internals, and Doc keeps caret/navigation behavior inside the document until edit mode is exited. Outside edit mode, left/right arrows cycle through TMHs and switch the rendered static widget without requiring Enter on each tab. State toggles such as pin and favorite are outside arrow navigation and are operated by hotkeys or direct pointer activation, not by the TMH ribbon.
+- Task-deck movement is owned by DSM. Browser scroll position and widget scroll offsets are projection outputs from the canonical timeline rather than independent sources of geometry.
 ## 3. Stored Domain Model
 
 ### 3.1 Category
@@ -108,7 +116,7 @@ Each task stores:
 - `dueTime`: start time in `HH:mm`, or empty.
 - `endDate`: end date in `YYYY-MM-DD`, or empty.
 - `endTime`: end time in `HH:mm`, or empty.
-- `notes`: multiline task content.
+- `notes`: legacy persisted field containing the primary Doc serialization. The product concept is `Doc`.
 - `tags`: `{ local: string[], global: string[] }`.
 - `pinned`: pinned ordering state.
 - `completed`: checkbox state.
@@ -120,12 +128,12 @@ Each task stores:
 
 Local/device-specific task view state:
 
-- `notesOpen`: task card expanded/collapsed.
-- `notesFieldOpen`: notes/content area visible inside expanded task.
+- `notesOpen`: legacy compatibility name for task card expanded/collapsed state.
+- `notesFieldOpen`: legacy compatibility name for Doc visibility inside an expanded task.
 - `childrenOpen`: nested task tree visible.
 - `lastFocusedChildTaskId`: the most recently focused descendant inside this task's nest. It is local persistent view state, not shared domain state. When the nest is reopened through the nest indicator or equivalent child-tree visibility command, the app opens the ancestor path to that remembered descendant and auto-focuses it if it still exists.
 - `lastEditedContent`: most recently edited task feature.
-- `lastContentCaret`: remembered notes caret position.
+- `lastContentCaret`: remembered Doc caret position.
 
 ### 3.3 App and View State
 
@@ -193,8 +201,8 @@ Expanded and collapsed variants use the same tile/card geometry. Collapsing remo
 - Open category title-row pilltabs for category sorting and category-specific preferences.
 - Reorder user categories. Due and Calendar remain fixed above user categories. Desktop engagement: focus a category tile and press `M`; `ArrowUp`/`ArrowDown` move a drop caret through the vertical rail slots, `Ctrl+ArrowUp`/`Ctrl+ArrowDown` jump the caret to the first/last category slot, `Enter`/`Space` confirms, and `Escape` cancels. Mobile engagement: long-press a category tile; `ArrowLeft`/`ArrowRight` are the movement directions for the mobile-style horizontal widget. Both desktop and mobile show the same move widget with previous/next arrows, confirm checkmark, and cancel X; desktop shows up/down arrows and mobile shows left/right arrows. Keyboard movement briefly illuminates the corresponding widget arrow. Mobile-only category reordering uses the app accent/teal color for a narrow vertical drop caret approximately as tall as a category tile. The mobile rail gains a few pixels of temporary vertical breathing room while category move mode is active so the tile conveyor animation is not clipped. Every mobile caret move performs a horizontal buffered reveal against the ribbon's visible list window. Its left and right buffers each equal one complete category tile plus the inter-tile gap, allowing the user to see the adjacent tile on either side of the caret whenever content exists there. The reveal scrolls only the category list and also applies to the illuminated moving tile when the caret is in its original hidden-caret slot. `+CBF` is saved and forced completely hidden for the full reorder session; category pull gestures are disabled until commit/cancel, after which the saved pull-tab state is restored.
 - Mobile-only category ribbon controls use one canonical 40px geometry with no compensating outer padding or negative margins. The mobile collapsed-state rule must explicitly reset the desktop collapsed CR's multi-row `category-stack` template to a single full-height row; relying on the lower-specificity base mobile stack leaves an empty inherited row below the controls. Mobile category tile wrappers are explicitly 29px high and flex-centered, removing the inherited 34px wrapper that top-aligned a 29px tile with unused space below. The expanded category menu resets those compact wrapper heights to automatic sizing. Horizontal category gaps are 8px. The dark horizontal tile rail, left add-category frame, and right control frame all own the full ribbon height and center their controls on the same vertical axis. Rail expand/collapse and a dedicated mobile global-menu trigger are 28px siblings with no gap in a fixed 64px right frame, leaving roughly 3px of outer breathing room on each side while retaining the compact center spacing. The mobile category-title-row CMB is shifted 8px right so its centerline matches the CR CMB; task-card CMB positions are unaffected. The desktop global-menu trigger is forcibly hidden on mobile by its unique ID so the higher-specificity desktop collapsed-state display rule cannot resurrect a duplicate. The right frame uses the content-pane background, never overlaps the tile rail, and has a quiet left border. The global ellipsis menu remains borderless. A gray bottom delimiter separates the CR from the content pane. Because shared context-menu styles are declared after responsive rail styles, any mobile dot-centering override must follow the shared rule (or have unambiguously greater specificity) so the cascade cannot restore desktop positioning. The chevron has no pressed/focused button surface: collapsed is neutral gray and expanded is theme-accent teal.
-- Mobile-only add-category uses a horizontal left-side pull-tab rather than occupying the right-side control cluster. It defaults to fully visible on initial page load and only hides after the user initiates a left drag. The plus control lives in a fixed 36px overlay frame independent of the horizontally scrollable category list; opening or closing it never adds/removes list padding, changes the list's dimensions, or alters its scroll position. The list owns a permanent first flex spacer whose width plus the 8px inter-item gap reserves the frame width plus two pixels for an external tile focus outline. This spacer is scrollable content, is removed in the expanded vertical CR, and prevents Due from being covered when the plus is visible. The open frame reaches the sidebar's left edge, uses the content-pane background, and leaves no category pixels behind the plus. Pull tracking is attached to the shared ribbon/category-stack container rather than only the list beneath the overlay; therefore a drag beginning on the visible add-category frame reaches the same controller. The add-category frame disables native touch handling so its gesture stream reaches that controller; the right chevron/CMB frame remains excluded. Once movement is identified as horizontal, the ribbon controller owns category-list scrolling for the entire touch regardless of whether the frame began visible or hidden. It updates `scrollLeft` directly on every movement and prevents a mid-gesture native-to-manual ownership handoff, which otherwise produces spacer-width jumps. The 12px hide/show threshold is evaluated after applying each movement, so no part of the drag is swallowed solely by the frame transition. Any deliberate right-drag on the ribbon may reveal the plus immediately; it does not wait for native horizontal scrolling to reach the left limit. Gesture state tracks distance relative to the latest direction change, not only from the original touch point, so a first left movement followed by a right reversal can reveal the control in the same gesture. Dragging left snaps it fully hidden; continued movement in either direction remains tied to the category list without changing list geometry. Like the vertical category-title pull-tab, only fully open and fully hidden states are permissible, transitions are concise, and programmatic scrolling does not change its state. Opening the full category rail closes this add-category pull-tab. No separator remains in the former add-category control slot when the pull-tab is hidden.
-- Each category owns a `titlePullEnabled` preference, defaulting to `true`, exposed in the category preferences pilltab. When disabled, mobile category-title pull-tab (CTPT) scroll/touch handling is bypassed, the category title overlay remains fixed open at the top, and the task deck does not change CTPT state in response to manual scrolling.
+- Mobile-only add-category uses a horizontal left-side pull-tab rather than occupying the right-side control cluster. It defaults to fully visible on initial page load and only hides after the user initiates a left drag. The plus control lives in a fixed 36px overlay frame independent of the horizontally scrollable category list; opening or closing it never adds/removes list padding, changes the list's dimensions, or alters its scroll position. The list owns a permanent first flex spacer whose width plus the 8px inter-item gap reserves the frame width plus two pixels for an external tile focus outline. This spacer is scrollable content, is removed in the expanded vertical CR, and prevents Due from being covered when the plus is visible. The open frame reaches the sidebar's left edge, uses the content-pane background, and leaves no category pixels behind the plus. Pull tracking is attached to the shared ribbon/category-stack container rather than only the list beneath the overlay; therefore a drag beginning on the visible add-category frame reaches the same controller. The add-category frame disables native touch handling so its gesture stream reaches that controller; the right chevron/CMB frame remains excluded. Once movement is identified as horizontal, the ribbon controller owns category-list scrolling for the entire touch regardless of whether the frame began visible or hidden. It updates `scrollLeft` directly on every movement and prevents a mid-gesture native-to-manual ownership handoff, which otherwise produces spacer-width jumps. The 12px hide/show threshold is evaluated after applying each movement, so no part of the drag is swallowed solely by the frame transition. Any deliberate right-drag on the ribbon may reveal the plus immediately; it does not wait for native horizontal scrolling to reach the left limit. Gesture state tracks distance relative to the latest direction change, not only from the original touch point, so a first left movement followed by a right reversal can reveal the control in the same gesture. Dragging left snaps it fully hidden; continued movement in either direction remains tied to the category list without changing list geometry. Only fully open and fully hidden states are permissible, transitions are concise, and programmatic scrolling does not change its state. Opening the full category rail closes this add-category pull-tab. No separator remains in the former add-category control slot when the pull-tab is hidden.
+- `titlePullEnabled` remains in persisted category data for backward compatibility but no longer changes mobile behavior. The category-title/header block is always fixed open.
 - In the expanded mobile category menu, the add-category button tile is visually translated to the same 12px left inset as category tiles while its text input retains its existing aligned text position.
 - Task reorder mode mirrors ordinary task-tree keyboard navigation against the task immediately below the move caret. `ArrowUp`/`ArrowDown` move the caret one visible slot; `Ctrl+ArrowUp`/`Ctrl+ArrowDown` jump to the first/last visible deck slot; unmodified `ArrowLeft`/`ArrowRight` collapse/expand the below-caret task or move toward its parent/child layer using normal task navigation semantics; `Shift+ArrowLeft`/`Shift+ArrowRight` move the caret toward parent/child layers; `Ctrl+ArrowLeft`/`Ctrl+ArrowRight` close/open the below-caret task's child nest visibility. Archive buckets remain excluded from reorder targets.
 - Task movement is ID-canonical. Committing a move removes every existing occurrence of the moved task ID from the category tree before reinserting the single canonical task at the selected slot, and DOM-derived ordered ID lists are de-duplicated before rebuilding the target bucket. Stored task normalization also drops later duplicate IDs inside a category so stale duplicate render/sync artifacts cannot survive reload or cloud merge.
@@ -226,12 +234,12 @@ Expanded and collapsed variants use the same tile/card geometry. Collapsing remo
 Task cards support three independent presentation states:
 
 - Task card expanded/collapsed (`notesOpen`).
-- Notes field shown/hidden (`notesFieldOpen`).
+- Doc shown/hidden (`notesFieldOpen`, legacy compatibility name).
 - Nested tree shown/hidden (`childrenOpen`).
 
 Collapsed cards may summarize:
 
-- First non-empty notes line.
+- First non-empty Doc line.
 - Hidden-content ellipsis.
 - Child count.
 - Datetime.
@@ -242,25 +250,27 @@ Expanded cards expose:
 
 - Editable subject.
 - Pill row.
-- Notes/content editor.
+- Doc editor.
 - STTB and child tree when nest visibility is enabled.
 
-### 5.3 Subject and Notes Editing
+### 5.3 Subject and Doc Editing
 
 - Enter on a focused task enters expanded editing and initially focuses subject.
-- Within expanded editing, up/down cycles subject, individual pills, and notes.
+- Within expanded editing, up/down cycles subject, individual pills, and Doc.
 - `Shift+T` focuses current category title.
 - `Alt+S` focuses task subject.
 - `Alt+P` focuses first pill.
-- `Alt+C` focuses task notes/content.
+- `Alt+C` focuses the task Doc.
 - Enter saves subject/title edits.
 - Escape cancels dialog edits or exits relevant editing context.
-- Notes support lightweight rendered formatting:
+- Subject and Doc support the same serialized inline formatting and static renderer:
   - `*text*` renders bold.
   - `_text_` renders italic.
-- Notes preserve caret position and avoid layout bouncing during typing/focus.
-- On desktop, deleting the final character or final word from the last notes line preserves that now-empty line. Removing its preceding newline requires a separate backward-delete action.
-- Tapping an expanded rendered-notes area to begin editing places the caret at the text position nearest the tap instead of defaulting to the end.
+  - `[label](URL)` renders a safe clickable hyperlink. Only HTTP, HTTPS, and `mailto:` links become anchors.
+- `Ctrl/Cmd+K` inserts a hyperlink at the selection/caret in either editor. Task CCM → Insert → Link uses the same insertion routine. Both open an app-owned URL-entry popover that preserves the originating editor and selection while it owns focus; confirm returns focus and inserts, while Escape/outside dismissal returns without mutation. Selected text becomes the label; without a selection, the normalized URL becomes the label. If no notes editor owns insertion context, the CCM action enters subject edit mode and inserts at the subject end.
+- Doc preserves caret position and avoids layout bouncing during typing/focus.
+- On desktop, deleting the final character or final word from the last Doc line preserves that now-empty line. Removing its preceding newline requires a separate backward-delete action.
+- Tapping an expanded rendered Doc to begin editing places the caret at the text position nearest the tap instead of defaulting to the end.
 
 ### 5.4 Completion
 
@@ -299,9 +309,12 @@ Expanded cards expose:
 - Tag customization is a floating context-window version of CIPW, anchored to the tag pill rather than inserted into the tag picker layout. It has a tag-title textbox above the color/icon controls, autosaves title/color/icon changes, repositions with viewport changes, and follows standard context-window dismissal rules: clicking the parent pill toggles it, Escape/Enter close it, and focusing or pressing outside closes it.
 - Future pill-associated editors should reuse the same open-tab handle, full-width inline editor row, and configurable inner grid structure.
 - DTPT and TPT contain no trailing action glyphs. TP contains only the tag icon when it represents the tag menu; DTP never shows a closed-state clear `x`, and DTPT never shows a confirmation checkmark.
-- DTPW, TPW, and Notes share the same common TM widget slot and do not paint their own horizontal frame borders. The metadata header owns the theme-color seam at the top of the content frame; DTPT/TPT/Notes-front tabs mask that seam at their own bottom edge so the selected tab appears open into the frame, while the rest of the seam remains visible across the task.
+- DTPW, TPW, and Doc share the same common TM widget slot and do not paint their own horizontal frame borders. The metadata header owns the theme-color seam at the top of the content frame; DTPT/TPT/Doc-front tabs mask that seam at their own bottom edge so the selected tab appears open into the frame, while the rest of the seam remains visible across the task.
+- The TMHR owns that seam entirely. Its rule paints above the ordinary widget surface but below the active TMH and the active TMH's one-pixel background mask, producing a clean break directly beneath the selected header without changing or involving widget-frame structure, dimensions, or DSM measurement.
 - Inline tab widgets are mutually exclusive. Opening DTPW closes and commits TPW; opening TPW closes and commits DTPW. The newly selected tab owns the shared inline-widget row, and the displaced tab returns to its pill state without receiving restored navigation focus.
 - Collapsed task layout has explicit policy pipework for subject-row pills. The current default is `datetime: always`, `tags: active`, with overlay pull-tab overflow strategy: collapsed tasks keep the subject in a single row, then render active datetime/tag summaries in a right-anchored pull-out frame that starts as a narrow hint beneath the control-widget area. Expanded task layout is unchanged.
+- The three right-side task controls use one fixed-width subject-row cluster in both open and closed cards. Opening a card must not add a right inset or let the collapsed pill pull-tab change the cluster's anchor: the CMB remains at the same preferred near-border position in either state. The nest (`+x`) and card chevron controls use compact internal gaps so they sit closer to the CMB without moving its right-edge anchor.
+- The card-state control is an icon-only three-value IWS ordered `down chevron / closed`, `up chevron / open`, and `diagonal expand arrows / maximized`. On desktop and mobile, a clean tap/click alternates only between closed and open; tapping while maximized restores the ordinary open state. Maximized is excluded from the tap cycle and is reached only by deliberately pulling/indexing the IWS to its maximize value. The trigger always displays the current state's icon. Its IWS preview does not mutate task geometry on every intermediate index; it commits once at settle, routing closed/open through the ordinary structural DSM rebase and maximized/restore through the full-window task-state pathway.
 - Collapsed tasks must remain a single visual row; active pills, tags, notes, or metadata must not create an extra collapsed metadata row.
 - Pill and standalone toggle focus rules are unified: defocused selectable pills use a thin grey border, selection-focused pills use a thin white border, and active editing/open-tab states use the illuminated/theme bridge treatment. Standalone state toggles such as pin/favorite avoid pill containers; their glyph/shape carries the focus/active state instead.
 - Task edit mode has its own visual state distinct from task focus and expansion: task focus remains the medium theme card border, task expansion remains the quieter theme border, and edit mode adds an inner left accent stripe to show that arrow navigation is moving between fields inside the task.
@@ -322,6 +335,106 @@ Expanded cards expose:
 - Task deletion warns when deleting notes/content or nested tasks.
 - Deleting a task deletes its entire subtree and writes deletion tombstones.
 - Focus falls to next sibling, then parent STTB, then root ATTB.
+
+### 5.8 Deck State Machine (DSM)
+
+#### Canonical state and projection
+
+- DSM is the sole geometry controller for root task decks. Native `scrollTop`, individual widget `scrollTop` values, and rendered widget heights are outputs, not authoritative state.
+- Every rendered task card in the visible nested tree participates in the same canonical DSM timeline, in document order. A parent task's owned height ends at the next visible descendant/sibling card rather than swallowing its complete descendant subtree. Consequently a subtask has its own widget-scroll, top-rooted collapse/expansion, and minimum-height travel segments, and arrow navigation resolves it directly on that timeline instead of applying a one-time physical-scroll fallback.
+- Each category stores one nonnegative DSM timeline position as local view state. It survives rerender/reload and is excluded from cloud domain synchronization.
+- The current task tree, widget measurements, visible deck thresholds, and stored timeline position are sufficient to reconstruct the complete deck geometry. Correct rendering must never depend on replaying previous wheel/touch ticks.
+- Widget scroll state is keyed by task and widget context (individual notes section, datetime, tags, or add-member); it is not a transferable portion of category position. Before an active-widget change or another structural manipulation of a top-rooted task—opening or closing the card, changing child-tree visibility, or changing in-task widget structure—DSM saves the outgoing context and rebases canonical position to that task's rooted segment start. After rebuilding the model, it restores only the incoming context's saved scroll distance within that context's new widget-scroll segment. This preserves the metadata/subject-row threshold anchor and prevents scroll or collapse distance from the old model being reinterpreted as minimized deck travel. The rule and implementation are shared by desktop and mobile, and the correction is a canonical model transition rather than a post-render physical scroll adjustment.
+- Every root task contributes consecutive distances to the timeline:
+  1. Widget-content scroll distance while the widget frame is at maximum height.
+  2. Linear widget-frame collapse distance from maximum to minimum height.
+  3. Physical task travel at minimized owned height.
+- Projection clamps the requested position and derives, for every root task:
+  - Widget frame height.
+  - Widget content scroll offset.
+  - Minimized travel contribution.
+  - Rooted-task identity.
+  - Physical deck scroll position.
+- Widget maximum height is the visible deck height minus that task's non-widget metadata height. Minimum height is widget-specific. During rooted collapse, widget content remains bottom-anchored so frame height and content offset change as one continuous projection rather than one visually catching up to the other.
+- Tasks above the frame are minimized. Tasks below the frame are maximized.
+
+#### Phase 1: top-rooted behavior (current implementation)
+
+- Phase 1 has exactly one height-change root: the top-frame threshold.
+- A task moving upward from below enters at maximum widget height and travels through the frame at maximum height. It never pre-collapses lower in the frame.
+- When an open task reaches the top threshold, it becomes top-rooted. Its owned top half-gap stays aligned to that threshold.
+- If the top-rooted widget has content-scroll capacity in the requested direction, widget content consumes gesture delta before any frame-height or deck-travel transaction.
+- Once compatible widget scrolling is exhausted, further forward delta reduces widget-frame height linearly from maximum to minimum. The metadata header remains the stable leading section.
+- Only after minimum widget height is reached may further forward delta move the task above the threshold and out of the frame.
+- Reverse delta follows the exact inverse path: minimized tasks above the frame travel back to the threshold, expand linearly while top-rooted, and then continue through the frame at maximum height.
+- The bottom timeline limit is the bottommost task's top-rooted/minimized state. The final task cannot be scrolled entirely above the top threshold.
+
+#### Phase 2 contract (future; not implemented)
+
+- Phase 2 retains all Phase 1 top-root behavior and adds a second linear height-change root at the bottom-frame threshold.
+- A bottom-rooted task keeps its owned bottom half-gap aligned to the bottom threshold while widget height reduces or expands.
+- This lets a task enter or exit the bottom of the frame with its bottom boundary intact instead of half-disappearing while still needing a height transition.
+- Phase 1 must not approximate Phase 2 by pre-collapsing tasks lower in the frame. Until Phase 2 is implemented, tasks below the top-root zone remain maximized.
+
+#### Desktop input and navigation
+
+- Desktop wheel and trackpad deltas are normalized and applied directly to the DSM timeline.
+- Widget scrolling, rooted height change, and minimized deck travel are ordered portions of the same geometric path; there is no separate native-scroll geometry pathway.
+- Arrow navigation resolves its destination on the DSM timeline and passes through the same projector as manual scrolling.
+- Arrow-driven movement uses a quick eased animation between canonical states for visual clarity. It must not jump the DOM to a target geometry or maintain a second navigation-only position model.
+- New direct/manual input cancels an active navigation animation before applying its own delta.
+
+#### Mobile fixed-header frame
+
+- Mobile maximum widget height uses the root card surface's non-widget height rather than the height of its child tree. A fully expanded root card therefore fills the entire available visual deck frame regardless of its original bottom position or nested children.
+- The mobile maximum-height calculation also reserves the root task item's owned top and bottom half-gaps outside the card surface. At maximum height, both half-gaps and the complete card bottom border remain visible inside the deck thresholds. Desktop sizing is unchanged.
+- The complete mobile category-title/header block is permanently visible and occupies the top of the task region.
+- The mobile top-root threshold is always the header block's bottom edge, matching desktop's use of a fixed deck-frame top.
+- The header does not open, close, translate, or react to wheel, touch, glide, or timeline position.
+- There is no CTPT reveal threshold, pull state, top buffer, leading runway, or header animation in DSM geometry.
+- The task deck's structural spacer reserves the measured header height in document flow. DSM uses the same measured bottom edge as its fixed root threshold.
+- The ordinary mobile deck has no fixed bottom padding. Bottom padding is added only for active keyboard accommodation or temporary deferred-collapse scroll-range compensation.
+
+#### Mobile touch arbitration and glide
+
+- Mobile touch handling has explicit, mutually exclusive owners: deferred deck selection/navigation, native widget controls/editors, horizontal calendar paging, and IWS.
+- Mobile indent horizontal alignment state (IHAS)—the deck's horizontal camera offset that removes unused left nesting buffer—normally belongs to DSM's canonical top-rooted task. A focused task overrides that owner whenever any part of its own card surface intersects the visible deck stage. The focused task retains priority through partial entry and exit and releases it only after its card surface is completely outside the stage; ownership then returns to the canonical top-root task. Without a focused override, IHAS remains unchanged while the top-root task consumes widget scroll or changes frame height, and transfers at the minimized-travel boundary.
+- A touch sequence cannot also be a selection/navigation gesture. Candidate task-subject, STTB, ATTB, input, and button activation suppresses pointer-down focus and is deferred until finger-up. Activation occurs only when both the maximum observed displacement and final down-to-up displacement remain below the shared tap threshold; this remains reliable if an intermediate move event is missed. `touchcancel` never activates it.
+- The document-level delayed text-focus controller is subject to that same tap gate. It tracks pointer displacement from down through up and may focus STTB, ATTB, an inactive task title, or notes text targets only for a tap-classified sequence; pointer cancellation clears the pending focus target. An active contenteditable task title is excluded from deferred activation so native caret taps remain intact.
+- Selecting another task releases any focused STTB textbox before applying task selection, so browser `:focus-within` and application focus state cannot disagree.
+- Widget buttons, checkboxes, tap-toggles, and editable notes retain native tap/caret behavior; DSM does not cancel their initial touch. Once a vertical gesture inside the widget crosses the scroll threshold, DSM owns movement through the normal widget-scroll/frame/deck path.
+- Calendar month paging is horizontal. Horizontal calendar displacement and preview animation belong to the calendar, leaving vertical calendar-origin movement available to DSM. Calendar dates use the same tap threshold as deck selection: displacement in either axis marks a scroll gesture and prevents the date beneath finger-up from being selected, including when calendar tap-toggle is active.
+- Before horizontal month movement begins, both adjacent-month preview grids receive the live calendar grid's rendered height. Their five- or six-week row tracks therefore resolve against the destination frame immediately instead of entering with intrinsic square-like cells and compressing after arrival.
+- An IWS trigger or overlay owns its complete pointer/touch gesture only while its parent editing context is active. ATTB/STTB enter IWS controls require the associated textbox to own focus; DTPW datetime-string IWS controls require DTPW edit mode. Otherwise the gesture remains available to DSM.
+- On mobile, a tap anywhere in a static DTPW promotes it to edit mode only after the shared tap classifier accepts it. A checkbox or calendar tap-toggle also performs its intended action on that first tap. A datetime-string IWS only receives focus on that first tap and does not change value until a subsequent gesture in edit mode.
+- Gestures initiated inside a widget pane are app-owned (`touch-action: none`) so native overflow scrolling cannot race DSM widget-height projection.
+- While the finger remains in contact, delta uses the normal unrestricted DSM path. Widget content consumes compatible delta first; if it reaches its boundary during that same manual gesture, remaining and subsequent finger-driven delta may pass into rooted frame-height change and deck travel.
+- Touch movement records smoothed velocity in timeline pixels per millisecond. Finger-up may launch a requestAnimationFrame glide through the same DSM delta/projector path.
+- Glide tuning is centralized and customizable: minimum launch velocity, maximum launch velocity, velocity smoothing, distance multiplier, friction per frame, stop velocity, and maximum duration.
+- A new touch or wheel input cancels the current glide.
+- Inertia from a gesture that began inside a widget remains owned by that widget. Each glide tick is clamped to the remaining widget-scroll distance in its direction. When the widget boundary is reached, the boundary tick is applied and all remaining velocity is discarded.
+- Widget-origin inertia must never spill into widget collapse, task travel, or deck movement. A new gesture is required to cross that transaction boundary.
+- Ownership is latched from the gesture's starting timeline position and direction. A later gesture beginning with the widget already at its top or bottom scroll boundary is deck/frame-owned in that direction and therefore has ordinary inertial glide; it is not permanently suppressed merely because its finger-down occurred inside the widget DOM.
+- If manual finger-held movement already crossed the widget boundary before finger-up, no residual release velocity transfers to the deck.
+
+#### Debugging and bug-report contract
+
+- `Alt+B` opens the local bug-report pathway. `DSM` is a first-class report affiliation.
+- The bug-report dialog displays the version of the JavaScript currently running. The identical `appVersion` value is stored at the top level of every report, allowing stale cached clients to be distinguished from current diagnostics without consulting Settings.
+- Layout-affiliated reports retain a rolling 32-frame subject-edit transition trace. Frames are recorded before edit mutation, after the contenteditable/checkmark DOM is installed, after focus/caret placement, after layout settles, before finish/restore, and after restore or rerender. Alt+B separately preserves the still-editing frame before the report dialog takes focus and triggers blur. Each frame records subpixel rectangles, offset/client/scroll dimensions, computed grid tracks, gaps, sizing, padding, margins, borders, alignment, line height, overflow and transform for the task, card, subject row, checkbox, subject line, title line, subject flow, title, save checkmark, right controls, TMHR, active TMH and widget frame, plus their vertical boundary deltas, active element, edit-mode state, DSM timeline position and physical deck scroll.
+- `Alt+B` snapshots a focused notes-editing caret before the bug-report dialog moves focus. The report stores the caret's layout-viewport `x`/`y` rectangle, the notes element's viewport rectangle, task and note-section identity, collapsed-selection state, and containing widget scroll dimensions. These are raw screen-space diagnostics rather than content-relative caret offsets.
+- Each caret snapshot also records the notes contenteditable's own `scrollLeft`, fractional `scrollTop`, scroll width/height, client width/height, and computed overflow modes. This inner scroll layer is distinct from the containing widget-slot scroll and is retained in every caret-bearing DSM frame.
+- Caret geometry is embedded in every DSM frame. Document-level notes ownership recognizes the notes editor, rendered notes, and their shared content-editor surface. Each Up/Down `keydown` and `keyup` appends a full frame with source `caret-navigation-keypress` or `caret-navigation-keyrelease`; repeat and modifier state are included.
+- While an Up/Down key lifecycle is active, all intervening or release-triggered widget-bound/layout projections are retained as `caret-navigation-layout` frames. Caret and deck behavior therefore share the same rolling 24-frame history rather than separate traces.
+- Browser-native caret reveal may physically scroll the notes widget. While caret navigation owns the key lifecycle, the shared widget-slot scroll handler compares that physical `scrollTop` with DSM's projected value and inversely maps the physical value into the current task's canonical widget-scroll segment. It immediately reprojects with source `caret-navigation-scroll-reconcile` and persists the widget context. The target is clamped between `timelineStart` and `collapseStart`, so caret reveal cannot spill into frame collapse, minimized travel, or another task.
+- The notes panel owns a shared 1px stable bottom inset. It contributes to both the static renderer's box and the editable surface's line-snapped height, keeping their geometry identical across edit-mode transitions while preventing Chromium's fractional inner `scrollTop` on the final caret line.
+- On mobile, entering notes edit mode records the tapped caret before the native keyboard settles. Visual-viewport resize rebuilds DSM against the keyboard-reduced deck frame, then compares the caret bottom with a keyboard-safe viewport margin. Any occluded distance is applied as ordinary DSM timeline delta, preserving widget-scroll → frame-change → deck-travel transaction ordering rather than directly shifting DOM geometry.
+- The debug system retains a rolling history of the latest 24 DSM projection/gesture ticks, satisfying the requirement to preserve approximately the last 20 frames of an in-progress failure.
+- Each tick records at least phase, monotonic tick index, timestamp, input source, requested/stored timeline position, timeline maximum, delta, top/bottom thresholds, physical scroll position, rooted task identity, and per-task open state, timeline segment boundaries, projected geometry, widget dimensions, and widget scroll state.
+- DSM also retains the latest 32 structural-transition events. Keyboard open/close routing records snapshots before mutation, after its shared structural rebase, immediately after render, and after the rebuilt projection. Structural rebase calls record acceptance or rejection, rejection reason, old/new positions, widget context, and the pending-rebase payload.
+- Card-state IWS settle, legacy/direct structural activation, and left/right keyboard expansion call the same structural-rebase path before changing `notesOpen`. A top-rooted task is rebased to its rooted segment start so removed widget-scroll distance cannot be reinterpreted as minimized deck travel after collapse.
+- A DSM-affiliated bug report includes the current phase, stored timeline position, a fresh report-time projected frame, the retained gesture frame series, structural-transition history, and any still-pending model rebase. The report must not substitute the last gesture tick for current state because structural changes can occur after the final gesture.
+- `window.choreganizerDsmDebug()` exposes the current frame and rolling history for local inspection.
 
 ## 6. Nested Task Trees
 
@@ -452,6 +565,7 @@ Focus stays in the source bucket when a task crosses the archive boundary:
 - Task context menu contains:
   - Copy.
   - Move.
+  - Maximize/Restore.
   - Delete.
 - Move opens a floating toolbar with:
   - Up/down position controls.
@@ -460,6 +574,16 @@ Focus stays in the source bucket when a task crosses the archive boundary:
 - RIB follows ordinary focus/scroll-follow behavior and does not force camera centering.
 - Tasks may be expanded/collapsed while move mode is active.
 - Only visible eligible tasks participate.
+
+### 9.4 Task maximize
+
+- The task CCM toggles `Maximize`/`Restore`. Its icon is a paired northeast/southwest expansion arrow.
+- Maximize preserves the ordinary task hierarchy: the subject row, TMHR, and active widget remain their existing elements. The task shell fills the visual viewport; the widget frame receives the remaining height and continues to own widget-content scrolling.
+- The task is simultaneously top- and bottom-rooted. Content shorter than the available widget frame leaves task-owned blank space at the bottom rather than shrinking the maximized task.
+- The rest of the deck is inert and cannot receive pointer or keyboard focus. DSM freezes the category's canonical timeline position and performs no task travel, collapse, expansion, or cross-task navigation while maximized. Every vertical wheel, touch, or Up/Down navigation delta is consumed by the active widget frame, including delta received at either widget-scroll boundary.
+- Maximizing a subtask keeps its otherwise-hidden ancestor chain non-inert solely as a containment path, then explicitly restores pointer ownership on the selected subtask. Hidden ancestor cards and sibling branches remain non-interactive. This prevents ancestor `inert`/`pointer-events` state from disabling the maximized descendant while retaining the same exact viewport top and bottom roots as a root task.
+- Mobile hides the category ribbon and category title/header frame. Desktop hides the category sidebar and the category title frame, including ATTB, so the task occupies the entire window on both platforms.
+- Restore removes the viewport shell and inert state, then reprojects the saved canonical timeline position and restores the pre-maximize focused element.
 
 ## 10. Datetime Picker Widget
 
@@ -697,28 +821,24 @@ Tab cycle:
 - HR geometry is recalculated after inline widget open/close renders even when the horizontal camera target does not change. Do not skip width recalculation merely because `scrollLeft` is already at the desired value; nested task surfaces and STTBs must retain the widened-parent/trimmed-child geometry immediately after DTPW/TPW state changes.
 - Smooth focus changes within the current nesting tier are camera no-ops performed before any task-width mutation, so focusing the same task or a same-tier task cannot briefly expand and reconstrain the whole deck.
 - Mobile pointer-down on the three right-side control widgets suppresses native browser focus-scroll. Their click action owns any required focus-depth camera movement so the browser cannot perform an abrupt horizontal reveal before the app glide begins.
-- The complete mobile category header block, including the category title, any visible control strip, and ATTB, behaves as a vertical pull-tab:
-  - The pull-tab has exactly two permissible states: fully open or fully hidden. Partial/half-pulled states never persist.
-  - The first meaningful downward scroll smoothly and concisely snaps the complete header closed.
-  - The first meaningful upward scroll smoothly and concisely snaps the complete header open.
-  - Gesture intent, not scroll-delta availability, controls the snap. The header remains dismissable and summonable even when the deck is too short to create a natural scroll range or when the deck is already pinned at the top/bottom edge.
-  - Pull-tab snapping does not consume, rewrite, or otherwise interfere with ordinary deck scroll distance.
-  - Pull-tab snapping responds only to actual user scroll gestures, such as touch movement or wheel input. Programmatic scroll-follow caused by DTP/card expansion, collapse, focus, or buffer enforcement never changes pull-tab state.
-  - The pull-tab and task deck are independent visual layers. Opening/closing the overlay never changes the deck viewport's position, height, or current scroll view.
-  - The deck frame owns a real first-child spacer element equal to the measured pull-tab height. The spacer is ordinary scrollable deck content, not container padding or an animated layout variable. The frame's mobile minimum height is the full visible scroll-pane height plus the spacer height, giving short decks enough scroll runway to consume the pull-tab space. At deck scroll-top `0`, this ties the first deck content to the bottom of the open pull-tab; when the pull-tab hides, the spacer scrolls out of view naturally with the rest of the deck content instead of being toggled on/off.
-  - The pull-tab itself has no quiet horizontal delineators above or below ATTB. Its few pixels of bottom breathing room are parent padding included in the measured pull-tab height, and the hidden transform overshoots the measured height slightly so no child margin/border tail remains visible after it hides.
-  - The scroll container owns an invisible inner deck frame. The frame's minimum height is the available scroll-view height and it expands naturally as task content grows. Short decks must sit on that frame so the hidden pull-tab space can be consumed by ordinary scrolling instead of leaving the deck stranded in the middle of the content background.
+- The complete mobile category header block, including the category title, any visible control strip, and ATTB, stays fixed and fully visible above the task deck.
+  - It has no pull-tab states and does not react to task-deck gestures.
+  - The deck's structural spacer reserves the measured header height, and the DSM top-root threshold is the header block's bottom edge.
+  - The header has no quiet horizontal delineators above or below ATTB; its bottom breathing room is included in its measured height.
+  - The scroll container owns an invisible inner deck frame. It expands naturally as task content grows and provides short-deck runway without becoming a second source of scroll truth beside DSM.
   - When the user drags beyond an unavailable scroll edge, including short decks with no scroll range, the deck shows a small elastic vertical bounce as feedback and then settles back. Elastic distance is measured only from the moment the scroll edge is reached, not from the beginning of the gesture, so reaching the top/bottom after a long normal scroll cannot suddenly inherit that whole drag distance and jump.
 - On-screen keyboard/visual viewport changes add enough scroll buffer to keep focused bottom-deck editors accessible.
 - Long mobile notes editors use caret-mode buffered scroll reveal rather than attempting to reveal the entire oversized task card; visual-viewport reveal requests are coalesced so browser caret accommodation and application scrolling do not fight or shudder.
 - While editing near the end of mobile notes, each content-height change preserves enough bottom buffer to show the complete active line and the task-card bottom edge.
-- Opening the mobile task context menu while notes are being edited keeps notes editing active, suppresses stale notes-caret reveal, and positions the fixed menu from its trigger without repeatedly mutating the deck scroll position.
+- Opening the mobile task context menu while notes are being edited keeps the notes contenteditable, keyboard focus, collapsed selection/caret offset, and current DOM selection active. The CMB first synchronizes notes content and the stored task/section caret without blurring or rerendering the editor. Pointer-down inside the task menu and its submenus prevents native focus transfer while click actions still execute, so the first tap opens a stable menu and future Insert actions retain the exact insertion context. The menu suppresses stale notes-caret reveal and positions from its fixed trigger without repeatedly mutating deck scroll.
+- Context-menu cascades inherit their preferred left/right direction from the side of the viewport containing the menu that generated them, reversing only when that side lacks room. On touch, submenu branches are opened by the accepted tap only; synthetic `pointerover` and focus transitions must not pre-open a branch and cause the same tap to immediately toggle it closed.
+- The mobile global-menu Settings cascade exposes **Report bug**. It opens the same bug-report dialog and serializes the same current frame plus rolling DSM/caret/layout histories as desktop `Alt+B`; mobile reporting is not a reduced snapshot pathway.
 - Mobile add-task submission from ATTB or STTB clears stale task edit-mode and suppresses old notes-caret reveal before render, so phone-keyboard Enter cannot restore focus into a previously edited notes field instead of creating the task.
-- Mobile ATTB/STTB enter-mode IWS dismissal must restore focus to the associated textbox instead of blurring the enter-mode button. Blurring after an enter-mode index change can let the browser restore focus to an old notes editor, which in turn triggers stale caret reveal and can lock the category-title pull-tab/scroll compensation into a bad state.
+- Mobile ATTB/STTB enter-mode IWS dismissal must restore focus to the associated textbox instead of blurring the enter-mode button. Blurring after an enter-mode index change can let the browser restore focus to an old notes editor and trigger stale caret reveal or deck-scroll compensation.
 - On mobile, visible notes fields are inert unless the user has explicitly opened that notes editor or task edit mode is actively focused on content. Expanded but idle notes must not remain live `contenteditable` targets, because mobile browsers can restore keyboard focus to them after unrelated controls such as the ATTB enter-mode IWS. ATTB/STTB focus and task submission neutralize all idle notes editors before any render or scroll-buffer action.
 - Notes height measurement occurs off-layout so editing long notes does not temporarily collapse and regrow the live task card.
 - Pull-to-refresh displays animated Choreganizer logo and reloads after threshold.
-- Pull-to-refresh can begin only when both the deck and the collapsible category-header pull-tab are at their true top positions. Text editing surfaces never initiate pull-to-refresh.
+- Pull-to-refresh can begin only when the deck is at its true top position. Text editing surfaces never initiate pull-to-refresh.
 
 ## 15. Settings and Utility Features
 
@@ -728,7 +848,7 @@ Settings menu is scrollable and includes:
 - 12/24-hour time.
 - Task-title wrapping.
 - Respect nesting boundaries.
-- UI debug mode and per-element debug outlines. Debug targets include task card internals, the task-card dimensions panel, the mobile category-title pull-tab frame (`CTPT frame`), the invisible inner task-deck geometry frame (`Deck frame`), and the mobile scroll-container pull-tab reservation (`Deck top spacer`) used for short-deck diagnostics. The task-card dimensions panel defaults off; their enabled/disabled state is cached with the rest of debug element state.
+- UI debug mode and per-element debug outlines. Debug targets include task card internals, the task-card dimensions panel, the fixed mobile category-title/header frame (`CTPT frame`, retained as a legacy debug label), the invisible inner task-deck geometry frame (`Deck frame`), and the mobile scroll-container header reservation (`Deck top spacer`) used for short-deck diagnostics. The task-card dimensions panel defaults off; their enabled/disabled state is cached with the rest of debug element state.
 - Hotkey configuration.
 - UI scale from 80% to 160%, step 5%.
 - Local snapshot export/import.
@@ -776,7 +896,7 @@ Other utility behavior:
 - Category theme color is used for focus, selected state, range outlines, and category identity.
 - Focus must never resize or nudge cards.
 - Scrollbars should not visually clutter core panes.
-- Task-deck movement uses native browser scrolling. Focused elements do not run a separate automatic buffered reveal layer.
+- Task-deck movement uses the canonical DSM timeline and projection. Focused elements do not install a separate automatic buffered-reveal or navigation-only geometry layer.
 - Intra-task TMM swaps, widget edit/static transitions, and widget-internal interactions do not install independent task-deck reveal math.
 - Mobile horizontal-camera updates must not write to the shared task-deck scroll container during desktop focus changes; desktop vertical focus-follow remains independent.
 - Desktop and mobile controls may differ, but data/state transitions must remain equivalent.
@@ -862,10 +982,19 @@ A port is not behaviorally complete until these scenarios pass:
 - Range polygon removes every shared internal edge, including vertical edges.
 - Find and hotkey dialogs are searchable, scrollable, and arrow navigable.
 - Mobile keyboard cannot cover an inaccessible focused editor.
+- DSM geometry can be reconstructed from the stored category timeline position without replaying gesture history.
+- Desktop wheel/trackpad input and arrow navigation use the same DSM projection path; the final root task remains top-rooted at the bottom limit.
+- Mobile uses the fixed category-header bottom as its root threshold; widget-origin manual gestures may cross the widget boundary, and widget-origin inertia stops at that boundary.
+- DSM bug reports retain and serialize the rolling multi-tick frame history needed to reconstruct a gesture in progress.
 - Snapshot round-trip preserves domain data.
 - Cloud projection excludes device-local view state.
 
-## 20. Current Implementation References
+## 20. To Implement
+
+- Align DTPW datetime strings with the shared custom text-editing engine used by Subject and Doc, while retaining datetime segmentation and IWS behavior.
+- Complete the app-wide terminal-grid migration: align Subject checkbox/text/right controls, TabMenu members, task metadata, DTPW, pill systems, and remaining text-bearing controls to explicit local monospace cells and line-height multiples without quantizing DSM outer geometry.
+
+## 21. Current Implementation References
 
 When this catalogue and code disagree, inspect and reconcile:
 

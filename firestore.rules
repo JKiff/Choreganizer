@@ -28,6 +28,9 @@ service cloud.firestore {
     //   - autoCollapseOnReorder: bool, required
     //   - use24HourTime: bool, required
     //   - wrapTaskTitles: bool, required
+    //   - syncMeta: map, required, sync tombstones and content edit mutation records
+    //   - globalTags: list, required, shared user-defined tag definitions
+    //   - customPaletteColors: list, required, synchronized custom color strings
     //   - activeCategoryId: string, required
     //   - categories: list, required, limited to 100 category entries
     //
@@ -87,6 +90,9 @@ service cloud.firestore {
           'autoCollapseOnReorder',
           'use24HourTime',
           'wrapTaskTitles',
+          'syncMeta',
+          'globalTags',
+          'customPaletteColors',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -103,6 +109,9 @@ service cloud.firestore {
           'autoCollapseOnReorder',
           'use24HourTime',
           'wrapTaskTitles',
+          'syncMeta',
+          'globalTags',
+          'customPaletteColors',
           'activeCategoryId',
           'categories'
         ]) &&
@@ -120,6 +129,26 @@ service cloud.firestore {
         request.resource.data.state.autoCollapseOnReorder is bool &&
         request.resource.data.state.use24HourTime is bool &&
         request.resource.data.state.wrapTaskTitles is bool &&
+        request.resource.data.state.syncMeta is map &&
+        request.resource.data.state.syncMeta.keys().hasOnly(['deletedTasks', 'deletedCategories', 'contentEdits', 'categoryOrder']) &&
+        request.resource.data.state.syncMeta.keys().hasAll(['deletedTasks', 'deletedCategories', 'contentEdits', 'categoryOrder']) &&
+        request.resource.data.state.syncMeta.deletedTasks is map &&
+        request.resource.data.state.syncMeta.deletedTasks.keys().size() <= 10000 &&
+        request.resource.data.state.syncMeta.deletedCategories is map &&
+        request.resource.data.state.syncMeta.deletedCategories.keys().size() <= 1000 &&
+        request.resource.data.state.syncMeta.contentEdits is map &&
+        request.resource.data.state.syncMeta.contentEdits.keys().size() <= 10000 &&
+        request.resource.data.state.syncMeta.categoryOrder is map &&
+        request.resource.data.state.syncMeta.categoryOrder.keys().hasOnly(['at', 'by']) &&
+        request.resource.data.state.syncMeta.categoryOrder.keys().hasAll(['at', 'by']) &&
+        request.resource.data.state.syncMeta.categoryOrder.at is number &&
+        request.resource.data.state.syncMeta.categoryOrder.at >= 0 &&
+        request.resource.data.state.syncMeta.categoryOrder.by is string &&
+        request.resource.data.state.syncMeta.categoryOrder.by.size() <= 80 &&
+        request.resource.data.state.globalTags is list &&
+        request.resource.data.state.globalTags.size() <= 500 &&
+        request.resource.data.state.customPaletteColors is list &&
+        request.resource.data.state.customPaletteColors.size() <= 128 &&
         request.resource.data.state.activeCategoryId is string &&
         request.resource.data.state.activeCategoryId.size() > 0 &&
         request.resource.data.state.activeCategoryId.size() <= 80 &&

@@ -1,4 +1,4 @@
-const CACHE_NAME = "choreganizer-app-shell-v479";
+const CACHE_NAME = "choreganizer-app-shell-v542";
 const APP_SHELL = [
   "./",
   "./index.html",

@@ -9,9 +9,9 @@
     <link rel="shortcut icon" href="assets/choreganizer-logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/choreganizer-logo.svg">
     <link rel="manifest" href="site.webmanifest">
-    <script defer src="app.js?v=9.73"></script>
+    <script defer src="app.js?v=10.35"></script>
     <link rel="stylesheet" href="assets/icons.css?v=1.8">
-    <link rel="stylesheet" href="styles.css?v=8.53">
+    <link rel="stylesheet" href="styles.css?v=8.76">
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
@@ -219,7 +219,7 @@
               </div>
               <p id="snapshot-status" class="snapshot-status" aria-live="polite"></p>
             </section>
-            <p class="settings-version">Version 6.07</p>
+            <p class="settings-version">Version 6.63</p>
           </div>
         </div>
 
@@ -299,17 +299,6 @@
                       <span class="category-task-position-track" aria-hidden="true">
                         <span>beginning</span>
                         <span>end</span>
-                        <i></i>
-                      </span>
-                    </span>
-                  </label>
-                  <label class="category-preference-row" for="category-title-pull-enabled">
-                    <span class="category-preference-label">title pull-tab</span>
-                    <span class="category-task-position-switch">
-                      <input id="category-title-pull-enabled" type="checkbox" role="switch" aria-label="Enable category title pull-tab">
-                      <span class="category-task-position-track" aria-hidden="true">
-                        <span>fixed</span>
-                        <span>active</span>
                         <i></i>
                       </span>
                     </span>
@@ -481,10 +470,15 @@
         <span>Code</span>
         <strong id="bug-report-code">BUG-0000</strong>
       </div>
+      <div class="bug-report-code-row">
+        <span>Running app</span>
+        <strong id="bug-report-version">Version 6.63</strong>
+      </div>
       <label class="bug-report-field">
         <span>Affiliation</span>
         <select id="bug-report-affiliation">
           <option value="layout">Layout</option>
+          <option value="dsm">DSM</option>
           <option value="cloud-sync">Cloud sync</option>
           <option value="tabmenu">Tabmenu</option>
           <option value="contextmenu">Contextmenu</option>

@@ -43,6 +43,99 @@
   --rail-header-height: calc((var(--rail-tile-size) * 2) + var(--rail-gap) + 16px);
 }
 
+/* A maximized task remains the same task/card/widget hierarchy. The shell fills
+   the viewport while the existing widget slot owns all scrollable content. */
+body.task-maximized-view .app-shell {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100vw;
+  height: 100dvh;
+  padding: 0;
+}
+
+body.task-maximized-view :is(.category-sidebar, .mobile-pull-header, .pull-refresh, .task-tier-progress, .drag-scroll-overlay) {
+  display: none !important;
+}
+
+body.task-maximized-view .workspace,
+body.task-maximized-view .workspace-main,
+body.task-maximized-view .task-list-wrap,
+body.task-maximized-view .task-list,
+body.task-maximized-view .task-list-frame,
+body.task-maximized-view .task-list-frame-items {
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+body.task-maximized-view .workspace-main {
+  display: block;
+}
+
+body.task-maximized-view .task-list {
+  overflow: hidden;
+  transform: none !important;
+}
+
+body.task-maximized-view .task-list-frame-items {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+body.task-maximized-view :is(.task-list-frame-spacer, .archive-bar, .task-drop-indicator) {
+  display: none !important;
+}
+
+body.task-maximized-view .task-item:not(.task-maximized) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.task-maximized-view .task-item.task-maximized {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+body.task-maximized-view .task-item.task-maximized > .task-card-surface {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  border-radius: 0;
+}
+
+body.task-maximized-view .task-item.task-maximized > :is(.subtask-form, .subtask-list) {
+  display: none !important;
+}
+
+body.task-maximized-view .task-item.task-maximized > .task-card-surface > .task-menu-region,
+body.task-maximized-view .task-item.task-maximized .task-menu-tabs,
+body.task-maximized-view .task-item.task-maximized .task-menu-folder-stack {
+  height: 100%;
+  min-height: 0;
+}
+
+body.task-maximized-view .task-item.task-maximized .task-menu-folder-stack {
+  align-content: stretch;
+}
+
+body.task-maximized-view .task-item.task-maximized .task-folder-menu-member.task-menu-member-front > .task-menu-widget-slot {
+  height: calc(100% - var(--task-menu-widget-rule-top)) !important;
+  min-height: 0;
+  max-height: none !important;
+  flex-grow: 1;
+}
+
 body.light-theme {
   color-scheme: light;
   --bg: #edf1ef;
@@ -1682,8 +1775,9 @@ body.sidebar-collapsed .category-name {
 
 body.task-title-truncate .task-item:not(:has(.notes-indicator.open)) .task-title:not(:has(.inline-editor)) {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
   line-height: var(--task-title-row-size);
   white-space: nowrap;
 }
@@ -1704,10 +1798,11 @@ body.task-title-truncate .task-item.task-open .task-title:not(:has(.inline-edito
 body.task-title-truncate .task-item:has(.notes-indicator.open):not(.task-open) .task-title,
 body.task-title-truncate .task-title:has(.inline-editor),
 body.task-title-truncate .task-title.title-editing {
-  display: inline-flex;
-  overflow: visible;
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
   text-overflow: clip;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 body.task-title-truncate .task-title .inline-editor {
@@ -3478,7 +3573,7 @@ body.task-title-truncate .task-title .inline-editor {
   height: 100%;
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: hidden;
   overflow-anchor: none;
   margin: 0;
   padding: 0 9px var(--deferred-bottom-scroll-gap, 0px) 7px;
@@ -3506,7 +3601,7 @@ body.task-title-truncate .task-title .inline-editor {
   min-height: 100%;
   display: block;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--dsm-bottom-runway, 0px);
   list-style: none;
 }
 
@@ -3729,7 +3824,7 @@ body.task-title-truncate .task-title .inline-editor {
 }
 
 .task-subject-row {
-  --task-right-controls-width: 98px;
+  --task-right-controls-width: 92px;
   grid-column: 1 / -1;
   grid-row: 1;
   position: relative;
@@ -3763,7 +3858,7 @@ body.task-title-truncate .task-title .inline-editor {
   grid-template-columns: 34px 28px 28px;
   align-items: center;
   justify-content: end;
-  gap: 4px;
+  gap: 1px;
 }
 
 .task-subject-row > .task-right-controls > :is(.task-context-toggle, .mobile-task-card-toggle, .mobile-task-nest-toggle) {
@@ -3974,6 +4069,22 @@ body.task-title-truncate .task-title .inline-editor {
   line-height: 1;
   white-space: nowrap;
   will-change: transform, opacity;
+}
+
+.indexed-wheel-item :is(.svg-icon, .task-card-state-maximize-icon) {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.task-card-state-open-icon {
+  transform: rotate(180deg);
+}
+
+.task-card-state-maximize-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
 }
 
 body.indexed-wheel-mouse-active {
@@ -5346,6 +5457,10 @@ body.task-drag-active .task-handle {
   color: var(--accent);
 }
 
+.has-subcontext.subcontext-opens-left .subcontext-arrow {
+  transform: rotate(180deg);
+}
+
 .task-context-text-icon {
   width: 18px;
   height: 18px;
@@ -5717,7 +5832,7 @@ body.task-drag-active * {
   overflow-wrap: normal;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
+  touch-action: pan-y;
   font-size: calc(1em - 1px);
   font-weight: 700;
   line-height: var(--task-title-row-size);
@@ -6246,6 +6361,7 @@ body.debug-title-layout .title-debug-panel {
 
 .task-notes-panel {
   --note-line-height: 17px;
+  --note-stable-inset: 1px;
   --task-notes-outer-pad: 6px;
   position: relative;
   box-sizing: border-box;
@@ -6295,10 +6411,10 @@ body.debug-title-layout .title-debug-panel {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: var(--note-line-height);
+  min-height: calc(var(--note-line-height) + var(--note-stable-inset));
   border: 0;
   margin: 0;
-  padding: 0 var(--task-widget-pad) 0 0;
+  padding: 0 var(--task-widget-pad) var(--note-stable-inset) 0;
   color: inherit;
   background: transparent;
   font: inherit;
@@ -6322,6 +6438,49 @@ body.debug-title-layout .title-debug-panel {
 
 .task-content-render em {
   font-style: italic;
+}
+
+.content-inline-link {
+  color: var(--task-category-color, var(--accent));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.content-inline-link:hover,
+.content-inline-link:focus-visible {
+  color: color-mix(in srgb, var(--task-category-color, var(--accent)) 76%, #fff);
+}
+
+.content-link-editor {
+  grid-template-columns: minmax(150px, 1fr) 34px;
+  width: min(330px, calc(100vw - 16px));
+  min-width: 0;
+  gap: 4px;
+}
+
+.content-link-editor input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 8px;
+  color: var(--ink);
+  background: var(--field);
+  font: inherit;
+}
+
+.content-link-editor button {
+  width: 34px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  padding: 0;
+  color: var(--task-category-color, var(--accent));
+  background: transparent;
 }
 
 .task-content-render.note-preview {
@@ -6592,7 +6751,6 @@ body.debug-title-layout .title-debug-panel {
 }
 
 .task-notes {
-  --note-stable-inset: 0px;
   box-sizing: border-box;
   appearance: none;
   -webkit-appearance: none;
@@ -6707,7 +6865,7 @@ body.debug-title-layout .title-debug-panel {
   top: var(--task-menu-widget-rule-top);
   right: 0;
   left: 0;
-  z-index: 8;
+  z-index: 3;
   height: 1px;
   background: var(--task-category-color);
   pointer-events: none;
@@ -7960,29 +8118,46 @@ body.debug-title-layout .title-debug-panel {
 .task-title:has(.inline-editor) {
   position: relative;
   background: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 3px var(--accent-soft);
+  box-shadow: none;
 }
 
 .task-title.title-editing {
   position: relative;
-  color: var(--ink);
+  width: 100%;
+  max-width: none;
+  min-height: var(--task-title-row-size);
+  height: var(--task-title-row-size);
+  border: 0;
+  border-bottom: 0;
+  border-radius: 0;
+  padding: 0 2px;
+  color: #fff;
   background: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 3px var(--accent-soft);
+  box-shadow: none;
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;
-  touch-action: pan-x pan-y;
+  line-height: var(--task-title-row-size);
+  touch-action: pan-y;
 }
 
 .task-title.title-editing:focus {
   outline: none;
+}
+
+.task-subject-row:has(.task-title.title-editing) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.task-subject-row:has(.task-title.title-editing) > .task-subject-line {
+  grid-column: 2 / -1;
+}
+
+.task-subject-row:has(.task-title.title-editing) > .task-right-controls {
+  display: none;
 }
 
 .task-title-edit-save {
@@ -8035,7 +8210,7 @@ body.debug-title-layout .title-debug-panel {
 .task-title[data-edit-mode-feature="subject"]:focus,
 .task-title.title-editing,
 .task-title:has(.inline-editor) {
-  color: var(--ink);
+  color: #fff;
 }
 
 .completed-group-heading {
@@ -8189,7 +8364,6 @@ body.debug-title-layout .title-debug-panel {
     padding-top: 0;
     padding-right: 0;
     padding-bottom: calc(
-      max(20px, env(safe-area-inset-bottom)) +
       var(--mobile-keyboard-inset, 0px) +
       var(--deferred-bottom-scroll-gap, 0px)
     );
@@ -9253,8 +9427,9 @@ body.debug-title-layout .title-debug-panel {
   .task-item:has(.mobile-inline-date-time-picker) .task-title {
     display: block;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-overflow: clip;
     white-space: nowrap;
   }
 
@@ -9274,14 +9449,18 @@ body.debug-title-layout .title-debug-panel {
 
   .task-title-line:has(.task-title.title-editing) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 28px;
+    grid-template-columns: minmax(0, 1fr) 30px;
     align-items: center;
     gap: 0;
     padding-right: 0;
   }
 
   .task-subject-row:has(.task-title.title-editing) {
-    grid-template-columns: auto minmax(0, 1fr) var(--task-right-controls-width);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .task-subject-row:has(.task-title.title-editing) > .task-subject-line {
+    grid-column: 2 / -1;
   }
 
   .task-title-line:has(.task-title.title-editing) .task-subject-flow {
@@ -9293,32 +9472,34 @@ body.debug-title-layout .title-debug-panel {
     width: 100%;
     max-width: none;
     min-width: 0;
-    min-height: 30px;
-    height: 30px;
+    min-height: var(--task-title-row-size);
+    height: var(--task-title-row-size);
     display: flex;
     align-items: center;
-    border: 1px solid var(--task-category-color);
-    border-radius: 6px 0 0 6px;
-    padding: 0 8px;
-    background: var(--field);
+    border: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    padding: 0 2px;
+    color: #fff;
+    background: transparent;
     box-shadow: none;
-    line-height: 28px;
-    overflow: hidden;
+    line-height: var(--task-title-row-size);
+    overflow-x: auto;
+    overflow-y: hidden;
     white-space: nowrap;
   }
 
   .task-title-edit-save {
     grid-column: 2;
-    width: 28px;
-    height: 30px;
+    width: 30px;
+    height: var(--task-title-row-size);
     display: grid;
     place-items: center;
-    border: 1px solid var(--task-category-color);
-    border-left: 0;
-    border-radius: 0 6px 6px 0;
+    border: 0;
+    border-radius: 0;
     padding: 0;
-    color: var(--accent-contrast);
-    background: var(--task-category-color);
+    color: var(--task-category-color);
+    background: transparent;
   }
 
   .task-title-edit-save :is(svg, .svg-icon) {
@@ -9329,6 +9510,11 @@ body.debug-title-layout .title-debug-panel {
   .task-notes-panel,
   .task-item:has(.task-category-marker) .task-notes-panel {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-folder-menu-member.task-menu-member-front > .task-menu-widget-slot {
+    height: var(--task-menu-widget-frame-max-height);
+    touch-action: none;
   }
 
   .task-note-summary,
@@ -9346,7 +9532,7 @@ body.debug-title-layout .title-debug-panel {
   box-sizing: border-box;
   grid-column: 1 / -1;
   grid-row: 1;
-  padding: 0 var(--task-widget-pad);
+  padding: 0 0 0 var(--task-widget-pad);
 }
 
 .task-item.task-open > .task-card-surface > .task-menu-region {
@@ -9500,4 +9686,145 @@ body.debug-title-layout .title-debug-panel {
     position: static;
     margin-left: 0;
   }
+}
+.content-inline-widget:is(.location-shortcut-widget, .audio-recording-widget) {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: baseline;
+  white-space: nowrap;
+  color: var(--task-category-color, var(--accent));
+}
+
+/* Context menus use their own monospace cell/line grid. Controls may draw
+   inside a cell, but labels, icons, gaps, and row heights land on this grid. */
+:is(.global-menu, .task-context-menu) {
+  --ccm-cell: 1ch;
+  --ccm-line: 1lh;
+  gap: 0;
+  padding: calc(var(--ccm-line) / 2) var(--ccm-cell);
+  font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+:is(.global-menu-action, .task-context-menu > button) {
+  min-height: calc(var(--ccm-line) * 2);
+  grid-template-columns: calc(var(--ccm-cell) * 2) minmax(0, 1fr);
+  gap: var(--ccm-cell);
+  padding: 0 var(--ccm-cell);
+  border-radius: 0;
+  line-height: var(--ccm-line);
+}
+
+.task-context-menu > button:not(.has-subcontext, .context-menu-widget-item) {
+  grid-template-columns: calc(var(--ccm-cell) * 2) minmax(0, 1fr);
+}
+
+:is(.global-menu-action.has-subcontext, .task-context-menu > button.has-subcontext, .task-context-menu > button.context-menu-widget-item) {
+  grid-template-columns: calc(var(--ccm-cell) * 2) minmax(0, 1fr) calc(var(--ccm-cell) * 2);
+}
+
+:is(.global-menu-action, .task-context-menu > button) :is(svg, .svg-icon, .task-context-text-icon) {
+  width: calc(var(--ccm-cell) * 2);
+  height: var(--ccm-line);
+  justify-self: start;
+}
+
+.inline-command-palette {
+  position: fixed;
+  z-index: 1200;
+  min-width: calc(var(--inline-command-cell-width, 1ch) * 22);
+  max-width: calc(100vw - 8px);
+  max-height: calc(var(--inline-command-row-height, 1lh) * 8);
+  overflow-y: auto;
+  display: grid;
+  grid-auto-rows: var(--inline-command-row-height, 1lh);
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--task-category-color, var(--accent));
+  border-radius: 0;
+  color: var(--ink);
+  background: var(--content-panel);
+  box-shadow: none;
+  font-family: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+.inline-command-option,
+.inline-command-empty {
+  height: var(--inline-command-row-height, 1lh);
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    var(--inline-command-cell-width, 1ch)
+    calc(var(--inline-command-cell-width, 1ch) * 2)
+    minmax(0, 1fr);
+  align-items: center;
+  gap: var(--inline-command-cell-width, 1ch);
+  border: 0;
+  border-radius: 0;
+  padding: 0 var(--inline-command-cell-width, 1ch);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: var(--inline-command-row-height, 1lh);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.inline-command-option[aria-selected="true"] {
+  color: var(--task-category-color, var(--accent));
+  background: var(--subtle-mark);
+}
+
+.inline-command-cursor,
+.inline-command-icon {
+  width: 100%;
+  text-align: center;
+}
+
+.inline-command-empty {
+  grid-template-columns: 1fr;
+  color: var(--muted);
+}
+
+:is(.location-shortcut-widget, .audio-recording-widget) .inline-widget-delimiter {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 800;
+}
+
+:is(.location-shortcut-widget, .audio-recording-widget) .inline-widget-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  border: 1px solid currentColor;
+  padding-left: 0.35em;
+}
+
+.location-shortcut-spawn {
+  align-self: stretch;
+  min-width: 1.8em;
+  border: 0;
+  border-left: 1px solid currentColor;
+  padding: 0 0.35em;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+}
+
+.audio-recording-control {
+  align-self: stretch;
+  min-width: 1.8em;
+  border: 0;
+  border-right: 1px solid currentColor;
+  padding: 0 0.35em;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+}
+
+.location-shortcut-spawn:hover,
+.location-shortcut-spawn:focus-visible {
+  color: var(--accent-contrast);
+  background: var(--task-category-color, var(--accent));
 }

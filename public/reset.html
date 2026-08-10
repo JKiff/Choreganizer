@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="cache-control" content="no-store">
+    <title>Choreganizer reset</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #101718;
+        color: #eef5f2;
+        font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        margin: 0;
+      }
+
+      main {
+        width: min(90vw, 420px);
+        display: grid;
+        gap: 12px;
+        padding: 24px;
+        border: 1px solid rgba(238, 245, 242, 0.18);
+        border-radius: 8px;
+        background: #151d1e;
+      }
+
+      h1,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        color: #42c8bd;
+        font-size: 1.1rem;
+      }
+
+      p {
+        color: rgba(238, 245, 242, 0.72);
+      }
+
+      button {
+        min-height: 38px;
+        border: 0;
+        border-radius: 6px;
+        color: #111819;
+        background: #42c8bd;
+        font: inherit;
+        font-weight: 750;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Resetting local shell</h1>
+      <p id="status">Clearing service workers and app-shell caches...</p>
+      <button id="retry" type="button" hidden>Open Choreganizer</button>
+    </main>
+    <script>
+      const status = document.querySelector("#status");
+      const retry = document.querySelector("#retry");
+
+      async function resetLocalShell() {
+        const registrationList = "serviceWorker" in navigator
+          ? await navigator.serviceWorker.getRegistrations()
+          : [];
+
+        await Promise.all(registrationList.map((registration) => registration.unregister()));
+
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter((key) => key.startsWith("choreganizer-app-shell-"))
+              .map((key) => caches.delete(key))
+          );
+        }
+
+        sessionStorage.removeItem("choreganizerLocalSwReset");
+      }
+
+      function openApp() {
+        window.location.replace("./index.html?reset=" + Date.now());
+      }
+
+      resetLocalShell()
+        .then(() => {
+          status.textContent = "Done. Opening the app with a fresh local shell...";
+          setTimeout(openApp, 350);
+        })
+        .catch((error) => {
+          console.warn("Choreganizer local reset failed:", error);
+          status.textContent = "Reset hit a browser error. Tap the button to retry opening the app.";
+          retry.hidden = false;
+        });
+
+      retry.addEventListener("click", openApp);
+    </script>
+  </body>
+</html>
